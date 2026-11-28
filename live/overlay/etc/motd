@@ -1,0 +1,5 @@
+A.U.T.O live stick. The checks run on tty1 (Alt+F1).
+  auto-wifi          join a Wi-Fi network for this boot only (nothing is saved)
+  auto-agent once    one look at this PC, as JSON
+  auto-agent qr      the offline QR code
+Reports and AUTO-OFFLINE.txt are on the stick under auto/.

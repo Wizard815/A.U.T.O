@@ -1,0 +1,23 @@
+# API
+
+## Agents (Bearer agent token, JSON, gzip allowed)
+
+| Route | |
+|---|---|
+| `POST /api/agent/join` | `{code, name, os, model, serial, live}` → `{id, name, token}`. No token; 10 tries per address per 10 min |
+| `POST /api/agent/report` | one report → `{next_s, jobs, bench}` |
+| `POST /api/agent/spool` | reports kept while offline |
+| `POST /api/agent/jobs?wait=25` | long poll for jobs |
+| `POST /api/agent/result` | a job's result |
+
+## Wizard (session cookie; changes need the `X-Auto: 1` header)
+
+`POST /api/login`, `POST /api/logout`, `GET /api/overview`, `GET|PUT|DELETE /api/machines/{id}`, `POST /api/machines/{id}/run {action, target}`, `POST /api/proposals/{id}/yes|no`, `GET /api/incidents/{id}`, `POST /api/incidents/{id}/say {text}`, `POST /api/incidents/{id}/close`, `POST /api/codes {kind: once|stick, label}`, `DELETE /api/codes/{id}`, `POST /api/offline {text}`.
+
+## Read token (`AUTO_READ_TOKEN`)
+
+`GET /api/glance`, `GET /metrics`.
+
+## Open
+
+`GET /`, `GET /health`, `GET /install.sh`, `GET /install.ps1`, `GET /download/auto-agent-{os}-{arch}[.exe]`.

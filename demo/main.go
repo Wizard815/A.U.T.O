@@ -1,0 +1,141 @@
+// Command demo runs the hub with fake Argos and Overseer and five pretend
+// machines, so the page can be tried without touching anything:
+//
+//	go run ./demo        then open http://127.0.0.1:9940 (wizard / password-wizard)
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/wizard815/auto/internal/agentd"
+	"github.com/wizard815/auto/internal/fakes"
+	"github.com/wizard815/auto/internal/hub"
+	"github.com/wizard815/auto/internal/hub/brain"
+	"github.com/wizard815/auto/internal/hub/db"
+	"github.com/wizard815/auto/internal/report"
+)
+
+func main() {
+	dir, _ := os.MkdirTemp("", "auto-demo")
+	d, err := db.Open(filepath.Join(dir, "auto.db"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	argos := httptest.NewServer(http.StripPrefix("/v1", fakes.NewArgos()))
+	ov := httptest.NewServer(&fakes.Overseer{})
+	b := &brain.Brain{Models: &brain.Models{URL: argos.URL + "/v1"}, Decide: "auto-decide", Chat: "auto-chat", Fallback: "auto-fallback"}
+	h := hub.New(d, b, hub.Settings{ReadToken: "read-token", LANURL: "http://192.168.20.5:8140", PublicURL: "https://auto.example.net",
+		Overseer: hub.Overseer{URL: ov.URL, Token: "ingest-token"}}, log.New(os.Stderr, "hub ", log.LstdFlags))
+	ctx := context.Background()
+	h.Start(ctx)
+	h.Auth.SetPassword(ctx, "wizard", "password-wizard")
+	srv := &http.Server{Addr: "127.0.0.1:9940", Handler: h.Handler()}
+	go srv.ListenAndServe()
+	time.Sleep(200 * time.Millisecond)
+
+	machines := []struct {
+		kind string
+		cfg  agentd.Config
+		snap func(int) report.Snapshot
+	}{
+		{"once", agentd.Config{Actions: agentd.ActionConfig{CleanTemp: []string{"/mnt/cache/tmp"}, RestartContainer: []string{"faith", "argos"}, PruneImages: true}, Docker: "x"}, func(i int) report.Snapshot {
+			s := snap("unraid", "unraid 7.2.1", "HPE ProLiant DL380 Gen9", "Intel Xeon E5-2690 v4", 56, 257000, 38+float64(i%5))
+			s.Disks = []report.Disk{{Mount: "/mnt/cache", Device: "/dev/nvme0n1p1", FS: "btrfs", TotalGB: 2000, UsedPct: 93}, {Mount: "/mnt/user", Device: "shfs", FS: "fuse.shfs", TotalGB: 64000, UsedPct: 71}}
+			s.Temps = []report.Temp{{Sensor: "coretemp_package_id_0", C: 61}, {Sensor: "amdgpu_edge", C: 72}}
+			s.SMART = []report.Smart{{Device: "/dev/sdb", Model: "WDC WD140EDGZ", Passed: true, PowerOnH: 31000, TempC: 36}}
+			s.Containers = []report.Container{{Name: "argos", State: "running", Health: "healthy"}, {Name: "faith", State: "running"}}
+			return s
+		}},
+		{"once", agentd.Config{Actions: agentd.ActionConfig{RestartService: []string{"hermes-agent"}, VacuumJournal: true}}, func(i int) report.Snapshot {
+			s := snap("hermes-nuc", "ubuntu 24.04", "Intel NUC13ANHi7", "13th Gen Intel Core i7-1360P", 16, 32000, 14)
+			s.Failed = []string{"hermes-agent"}
+			s.Temps = []report.Temp{{Sensor: "coretemp_package_id_0", C: 54}}
+			return s
+		}},
+		{"once", agentd.Config{Actions: agentd.ActionConfig{CleanTemp: []string{`C:\Windows\Temp`}}}, func(i int) report.Snapshot {
+			s := snap("wizard-pc", "Microsoft Windows 11 Pro 24H2", "ASUS ROG STRIX B650E-F", "AMD Ryzen 9 7950X", 32, 65000, 22+float64(i%7))
+			s.Host.OS = "windows"
+			s.Disks = []report.Disk{{Mount: "C:", FS: "NTFS", TotalGB: 2000, UsedPct: 64}, {Mount: "D:", FS: "NTFS", TotalGB: 4000, UsedPct: 81}}
+			s.Temps = []report.Temp{{Sensor: "cpu", C: 87}}
+			return s
+		}},
+		{"once", agentd.Config{}, func(i int) report.Snapshot {
+			s := snap("pi-dash-gw", "debian 12", "Raspberry Pi 5 Model B", "Cortex-A76", 4, 8000, 9)
+			s.Host.Arch = "arm64"
+			return s
+		}},
+		{"stick", agentd.Config{}, func(i int) report.Snapshot {
+			s := snap("auto-live", "alpine 3.24.4", "Dell OptiPlex 7050", "Intel Core i5-7500", 4, 16000, 6)
+			s.Host.Live = true
+			s.SMART = []report.Smart{{Device: "/dev/sda", Model: "ST1000DM010", Passed: true, Reallocated: 24, Pending: 8, PowerOnH: 41000}}
+			return s
+		}},
+	}
+	for _, m := range machines {
+		m := m
+		code, _ := h.NewCode(ctx, m.kind, "demo")
+		cfg := m.cfg
+		cfg.Hubs = []string{"http://127.0.0.1:9940"}
+		cfg.State, _ = os.MkdirTemp(dir, "agent")
+		cfg.BenchEvery = -1
+		cfg.Live = m.kind == "stick"
+		if cfg.Docker == "x" {
+			cfg.Docker = "/nonexistent.sock"
+		}
+		a := agentd.New(&cfg)
+		i := 0
+		a.Snap = func(context.Context) report.Snapshot { i++; return m.snap(i) }
+		if _, err := a.Join(ctx, code); err != nil {
+			log.Fatal(err)
+		}
+		go func() {
+			for {
+				reply, _ := a.Round(ctx)
+				for _, j := range reply.Jobs {
+					fakeJob(ctx, h, a, j)
+				}
+				time.Sleep(3 * time.Second)
+			}
+		}()
+		go func() {
+			id, _ := a.LoadIdentity()
+			for {
+				mm, err := h.DB.Machine(ctx, id.ID)
+				if err != nil {
+					time.Sleep(time.Second)
+					continue
+				}
+				for _, j := range h.WaitJobs(ctx, mm, 5*time.Second) {
+					fakeJob(ctx, h, a, j)
+				}
+			}
+		}()
+	}
+	fmt.Println("A.U.T.O demo on http://127.0.0.1:9940  (wizard / password-wizard)")
+	select {}
+}
+
+func fakeJob(ctx context.Context, h *hub.Hub, a *agentd.Agent, j report.Job) {
+	id, _ := a.LoadIdentity()
+	m, _ := h.DB.Machine(ctx, id.ID)
+	out := "done"
+	if j.Action == agentd.CollectLogs {
+		out = "2026-11-28T03:10:44 hermes-agent[812]: Traceback: sqlite3.OperationalError: database is locked (/var/lib/hermes/state.db-wal)\n2026-11-28T03:10:44 systemd[1]: hermes-agent.service: Main process exited, code=exited, status=1/FAILURE"
+	}
+	h.Result(ctx, m, report.Result{ID: j.ID, Action: j.Action, Target: j.Target, OK: true, Output: out, At: time.Now()})
+}
+
+func snap(name, platform, model, cpu string, threads int, memMB uint64, cpuPct float64) report.Snapshot {
+	return report.Snapshot{TakenAt: time.Now().UTC(), Host: report.Host{Name: name, OS: "linux", Platform: platform, Model: model, Arch: "amd64", UptimeS: 864000, Serial: "SN-" + name},
+		CPU:   report.CPU{Model: cpu, Threads: threads, Cores: threads / 2, UsedPct: cpuPct, Load1: 1.2, Load5: 1.1, Load15: 0.9},
+		Mem:   report.Mem{TotalMB: memMB, UsedPct: 48, SwapTotalMB: 8000, SwapUsedPct: 3},
+		Disks: []report.Disk{{Mount: "/", Device: "/dev/nvme0n1p2", FS: "ext4", TotalGB: 1000, UsedPct: 42}},
+		Bench: &report.Bench{At: time.Now(), CPUAllScore: 9000, MemMBs: 12000, DiskWriteMB: 1800, DiskReadMB: 2900}}
+}

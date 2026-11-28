@@ -1,0 +1,41 @@
+# A.U.T.O on Unraid: the hub, plus an agent for the Unraid box itself.
+# The hub is on ai_net to reach Argos and Overseer. The agent only dials
+# out to the hub; it listens on nothing.
+services:
+  auto:
+    image: auto:latest
+    build: .
+    container_name: auto
+    restart: unless-stopped
+    ports: ["8140:8140"]
+    env_file: .env
+    volumes:
+      - /mnt/user/appdata/auto/data:/data
+    networks: [ai_net]
+
+  auto-agent:
+    image: auto:latest
+    container_name: auto-agent
+    entrypoint: ["/auto-agent"]
+    command: ["run", "--config", "/config/agent.yaml"]
+    restart: unless-stopped
+    environment:
+      # Read the host's numbers, not the container's.
+      HOST_ROOT: /host
+      HOST_PROC: /host/proc
+      HOST_SYS: /host/sys
+      HOST_ETC: /host/etc
+    volumes:
+      - /mnt/user/appdata/auto-agent:/config          # agent.yaml, identity, spool
+      - /:/host:ro,rslave
+      # Container states, logs and the restarts listed in agent.yaml.
+      - /var/run/docker.sock:/var/run/docker.sock
+    # For drive health (smartctl) the agent needs the disks. Unraid already
+    # watches SMART itself; turn this on to have A.U.T.O read it too.
+    # privileged: true
+    networks: [ai_net]
+    depends_on: [auto]
+
+networks:
+  ai_net:
+    external: true

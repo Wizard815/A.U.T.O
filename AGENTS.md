@@ -1,0 +1,30 @@
+# A.U.T.O agent guide
+
+A.U.T.O (Autonomous Upkeep & Troubleshooting Officer) is Wizard's own multi-machine system auditor: a hub (`cmd/auto`) and an agent per machine (`cmd/auto-agent`), plus a USB live stick. Go 1.24, one module, no build step for the page (`internal/hub/page.html` is embedded).
+
+| Path | What |
+|---|---|
+| `cmd/auto` | hub: config from `AUTO_*`, `serve`, `passwd`, `code` |
+| `cmd/auto-agent` | agent: `join`, `run [--console]`, `once`, `qr`, `check` |
+| `internal/report` | wire types shared by both |
+| `internal/rules` | findings from a snapshot (the free layer) |
+| `internal/probe`, `internal/bench` | the snapshot and benchmark (Linux, Windows, macOS) |
+| `internal/agentd` | agent loop, spool, its own fix list (`actions.go`) |
+| `internal/offline` | the no-network QR code |
+| `internal/hub` | reports, deciding (`decide.go`), jobs, page, Overseer push |
+| `internal/hub/brain` | decision model + chat model (via Argos) |
+| `internal/fakes` | fake Argos and Overseer for tests and `demo/` |
+| `live/`, `scripts/build-live.sh` | the USB stick image |
+
+## Rules
+
+- **Only Wizard.** One account (`AUTO_OWNER`); no roles, no other logins.
+- **The agent's list is the wall.** A fix runs only if `agent.yaml` lists it (and its target); the hub checks too. A new fix means a new named action in `internal/agentd/actions.go`, never a shell.
+- **Fixes need Wizard's Yes**, except actions Wizard ticked as auto-fix for that machine (never `reboot`).
+- **Stick machines only look.** Stick keys join look-only; the hub drops changing actions they offer.
+- **Models decide only within code checks**: unlisted fixes, low confidence, and waving off a critical problem all become escalate.
+- **Agents dial out only**; nothing listens on a machine.
+- **Overseer is push only.** Never make Overseer call the hub.
+- Secrets in env vars only. Dependencies pinned, at least two weeks old.
+- New behaviour gets a test (`go test ./...`), security rules especially. Test names: `TestHub_*`, `TestRunner_*`, `TestAgent_*`, `TestRules_*`, `TestProbe_*`, `TestOffline_*`, `TestConfig_*`.
+- Run `gofmt -w .` before committing.

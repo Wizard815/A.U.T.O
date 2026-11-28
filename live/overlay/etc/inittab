@@ -1,0 +1,10 @@
+# A.U.T.O live stick: tty1 shows the agent's screen, tty2 and tty3 are root shells.
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+tty1::respawn:/usr/local/bin/auto-console
+tty2::respawn:/sbin/getty 38400 tty2
+tty3::respawn:/sbin/getty 38400 tty3
+ttyS0::respawn:/usr/local/bin/auto-console ttyS0
+::ctrlaltdel:/sbin/reboot
+::shutdown:/sbin/openrc shutdown

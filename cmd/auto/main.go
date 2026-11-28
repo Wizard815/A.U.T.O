@@ -1,0 +1,133 @@
+// Command auto is the A.U.T.O hub (Autonomous Upkeep & Troubleshooting Officer).
+//
+//	auto serve            run the hub (the container's default)
+//	auto passwd           set Wizard's password (reads it from stdin)
+//	auto code [stick]     make a join code (or a USB stick key) and print it
+package main
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/wizard815/auto/internal/hub"
+	"github.com/wizard815/auto/internal/hub/brain"
+	"github.com/wizard815/auto/internal/hub/db"
+	"github.com/wizard815/auto/internal/rules"
+)
+
+func env(k, def string) string {
+	if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+		return v
+	}
+	return def
+}
+
+func main() {
+	cmd := "serve"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	data := env("AUTO_DATA", "/data")
+	d, err := db.Open(filepath.Join(data, "auto.db"))
+	if err != nil {
+		log.Fatalf("can't open the database in %s: %v", data, err)
+	}
+	h := newHub(d)
+	ctx := context.Background()
+	switch cmd {
+	case "serve":
+		serve(h)
+	case "passwd":
+		fmt.Fprint(os.Stderr, "New password for "+h.Set.Owner+" (12 characters or more): ")
+		pw, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		if _, err := h.Auth.SetPassword(ctx, h.Set.Owner, strings.TrimRight(pw, "\r\n")); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Fprintln(os.Stderr, "Done. Every old session is signed out.")
+	case "code":
+		kind := "once"
+		if len(os.Args) > 2 && os.Args[2] == "stick" {
+			kind = "stick"
+		}
+		code, err := h.NewCode(ctx, kind, "from the command line")
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(code)
+	default:
+		fmt.Fprintln(os.Stderr, "usage: auto [serve|passwd|code [stick]]")
+		os.Exit(2)
+	}
+}
+
+func newHub(d *db.DB) *hub.Hub {
+	b := &brain.Brain{
+		Models:   &brain.Models{URL: env("AUTO_ARGOS_URL", ""), APIKey: env("AUTO_ARGOS_KEY", ""), Timeout: 3 * time.Minute},
+		Decide:   env("AUTO_DECIDE_MODEL", "auto-decide"),
+		Chat:     env("AUTO_CHAT_MODEL", "auto-chat"),
+		Fallback: env("AUTO_FALLBACK_MODEL", "auto-fallback"),
+	}
+	if c, err := strconv.ParseFloat(env("AUTO_MIN_CONFIDENCE", "0.6"), 64); err == nil {
+		b.MinConfidence = c
+	}
+	days, _ := strconv.Atoi(env("AUTO_SAMPLE_DAYS", "90"))
+	pub := env("AUTO_PUBLIC_URL", "")
+	s := hub.Settings{
+		Owner: env("AUTO_OWNER", "wizard"), ReadToken: env("AUTO_READ_TOKEN", ""),
+		PublicURL: pub, LANURL: env("AUTO_LAN_URL", ""), SampleDays: days,
+		Overseer: hub.Overseer{URL: env("AUTO_OVERSEER_URL", ""), Token: env("AUTO_OVERSEER_TOKEN", ""), ReadToken: env("AUTO_OVERSEER_READ_TOKEN", "")},
+		Ntfy:     hub.Ntfy{URL: env("AUTO_NTFY_URL", ""), Token: env("AUTO_NTFY_TOKEN", "")},
+		Dist:     env("AUTO_DIST", "/dist"),
+		Secure:   env("AUTO_SECURE_COOKIE", boolStr(strings.HasPrefix(pub, "https://") && env("AUTO_LAN_URL", "") == "")) == "1",
+		Limits:   rules.Limits{},
+	}
+	return hub.New(d, b, s, log.New(os.Stderr, "auto ", log.LstdFlags))
+}
+
+func boolStr(b bool) string {
+	if b {
+		return "1"
+	}
+	return "0"
+}
+
+func serve(h *hub.Hub) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if h.DB.CountUsers(ctx) == 0 {
+		pw := os.Getenv("AUTO_FIRST_PASSWORD")
+		if pw == "" {
+			log.Fatal("No account yet. Set AUTO_FIRST_PASSWORD (12+ characters) for the first start, or run `auto passwd`.")
+		}
+		if _, err := h.Auth.SetPassword(ctx, h.Set.Owner, pw); err != nil {
+			log.Fatalf("AUTO_FIRST_PASSWORD: %v", err)
+		}
+		log.Printf("made the %s account; you can remove AUTO_FIRST_PASSWORD now", h.Set.Owner)
+	}
+	if h.Brain.Models.URL == "" {
+		log.Printf("AUTO_ARGOS_URL isn't set: problems go straight to the page, no models")
+	}
+	h.Start(ctx)
+	addr := env("AUTO_ADDR", ":8140")
+	srv := &http.Server{Addr: addr, Handler: h.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	go func() {
+		<-ctx.Done()
+		c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		srv.Shutdown(c)
+	}()
+	log.Printf("A.U.T.O hub on %s", addr)
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+}

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Bring up DHCP on each new wired or tethered interface, every few seconds,
+# so a phone plugged in later still works.
+while true; do
+  for p in /sys/class/net/*; do
+    i=$(basename "$p")
+    case "$i" in lo|wlan*|wl*|sit*|docker*|veth*) continue;; esac
+    [ -f "/run/udhcpc.$i.pid" ] && kill -0 "$(cat /run/udhcpc.$i.pid)" 2>/dev/null && continue
+    ip link set "$i" up 2>/dev/null
+    udhcpc -b -q -t 3 -T 2 -A 10 -i "$i" -p "/run/udhcpc.$i.pid" >/dev/null 2>&1
+  done
+  sleep 5
+done

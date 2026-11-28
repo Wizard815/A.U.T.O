@@ -1,0 +1,7 @@
+# Built-in config: no hub, so the stick checks the PC, saves the report on
+# the stick and shows the offline QR code. Put the hub's stick key file at
+# auto/agent.yaml on the stick to have it report home.
+live: true
+state: /media/auto-stick/auto
+bench_dir: /tmp
+every: 30s

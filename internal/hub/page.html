@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1014">
+<title>A.U.T.O</title>
+<style>
+:root{--bg:#0d1014;--panel:#151a21;--line:#252d38;--text:#e7ebf0;--dim:#8b97a6;--eye:#ff4b3e;--ok:#3ccf8e;--warn:#f2b23e;--crit:#ff4b3e;--info:#6aa9ff;--focus:#ffd166;--r:10px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+a{color:var(--info)}
+header{display:flex;align-items:center;gap:14px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.eye{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#fff 0 9%,var(--eye) 10% 38%,#5a0f0a 40% 62%,#222 64%);box-shadow:0 0 14px #ff4b3e88;flex:none}
+.eye.calm{box-shadow:0 0 6px #ff4b3e44}
+h1{font-size:18px;margin:0;letter-spacing:.18em}
+.sub{color:var(--dim);font-size:12px;letter-spacing:.02em}
+.grow{flex:1}
+.chip{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--dim);white-space:nowrap}
+nav{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{background:none;border:1px solid transparent;border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer;color:var(--dim);white-space:nowrap}
+nav button[aria-current=page]{color:var(--text);border-color:var(--line);background:var(--panel)}
+.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--eye);color:#fff;font-size:12px;text-align:center;margin-left:4px}
+main{padding:16px;max-width:1200px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+button.card{text-align:left;cursor:pointer;width:100%}
+.card h3{margin:0 0 2px;font-size:16px;display:flex;gap:8px;align-items:center}
+.muted{color:var(--dim);font-size:13px}
+.state{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid}
+.s-up{color:var(--ok);border-color:#3ccf8e55}.s-late{color:var(--warn);border-color:#f2b23e55}.s-down{color:var(--crit);border-color:#ff4b3e55}.s-new,.s-gone{color:var(--dim);border-color:var(--line)}
+.sev{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;text-transform:uppercase;letter-spacing:.04em}
+.sev-crit{background:#ff4b3e22;color:var(--crit)}.sev-warn{background:#f2b23e22;color:var(--warn)}.sev-info{background:#6aa9ff22;color:var(--info)}
+.bars{display:grid;grid-template-columns:44px 1fr 44px;gap:4px 8px;align-items:center;margin-top:10px;font-size:12px;color:var(--dim)}
+.bar{height:6px;background:#0b0e12;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
+.bar i.w{background:var(--warn)}.bar i.c{background:var(--crit)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.list{display:flex;flex-direction:column;gap:10px}
+.btn{background:#222a35;border:1px solid var(--line);border-radius:8px;padding:9px 14px;min-height:44px;cursor:pointer}
+.btn:hover{border-color:#3a4554}
+.btn.yes{background:#174d36;border-color:#2a7a57}.btn.no{background:none}.btn.danger{border-color:#7a2a2a;color:#ffb3ad}
+.btn[disabled]{opacity:.5;cursor:default}
+input[type=text],input[type=password],textarea,select{background:#0b0e12;border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;min-height:44px}
+label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}
+pre{background:#0b0e12;border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font-size:12.5px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+code{font-size:13px}
+.login{max-width:360px;margin:12vh auto;padding:0 16px}
+.err{color:#ffb3ad;font-size:14px;min-height:20px}
+.msg{padding:10px 12px;border-radius:10px;max-width:780px;white-space:pre-wrap}
+.msg.wizard{background:#1d2a3a;align-self:flex-end}
+.msg.auto{background:var(--panel);border:1px solid var(--line)}
+.msg.note{color:var(--dim);font-size:13px;background:none;border-left:3px solid var(--line);border-radius:0}
+.who{font-size:12px;color:var(--dim);margin-bottom:2px}
+.layers{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#0b0e12;margin:8px 0}
+.layers i{display:block;height:100%}
+.l-rule{background:#6aa9ff}.l-memory{background:#9b8cff}.l-decide{background:#3ccf8e}.l-chat{background:#ff4b3e}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--dim)}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+dialog{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:0;width:min(900px,96vw);max-height:92vh}
+dialog::backdrop{background:#000a}
+.dh{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg)}
+.db{padding:16px}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:500}
+svg.spark{width:100%;height:56px;display:block}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:700px){.two{grid-template-columns:1fr}header .chip{display:none}h1{font-size:16px}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+<dialog id="dlg" aria-labelledby="dlgTitle"><div class="dh"><h2 id="dlgTitle" style="margin:0;font-size:17px" class="grow"></h2><button class="btn" id="dlgClose" aria-label="Close">Close</button></div><div class="db" id="dlgBody"></div></dialog>
+<script>
+const $ = (s, el=document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ago = t => { if(!t) return 'never'; const s = Math.max(0, Date.now()/1000 - t); if(s<60) return Math.round(s)+'s ago'; if(s<3600) return Math.round(s/60)+' min ago'; if(s<86400) return Math.round(s/3600)+' h ago'; return Math.round(s/86400)+' days ago'; };
+const when = t => new Date(t*1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
+const layerName = {rule:'a rule', memory:'memory of last time', decide:'the decision model', chat:'the chat model', wizard:'Wizard'};
+const stateName = {up:'Up', late:'Late', down:'Down', new:'Waiting for first report', gone:'Stick unplugged'};
+let view = 'board', data = null, timer = null;
+try { view = localStorage.getItem('auto-view') || 'board'; } catch(e) {}
+
+async function api(path, opts={}) {
+  const r = await fetch(path, {...opts, headers:{'Content-Type':'application/json','X-Auto':'1',...(opts.headers||{})}, credentials:'same-origin'});
+  const j = await r.json().catch(() => ({error:'A.U.T.O sent something odd. Check the hub container is running.'}));
+  if (r.status === 401 && path !== '/api/login') { showLogin(); throw new Error(j.error); }
+  if (!r.ok) throw new Error(j.error || ('A.U.T.O answered ' + r.status));
+  return j;
+}
+const post = (p, b) => api(p, {method:'POST', body: JSON.stringify(b||{})});
+const say = t => { $('#live').textContent = t; };
+
+function showLogin(msg='') {
+  clearInterval(timer);
+  $('#app').innerHTML = `<div class="login"><div class="row" style="margin-bottom:18px"><div class="eye"></div><div><h1>A.U.T.O</h1><div class="sub">Autonomous Upkeep &amp; Troubleshooting Officer</div></div></div>
+  <form id="lf"><label for="ln">Name</label><input id="ln" type="text" autocomplete="username" value="wizard" required>
+  <label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required>
+  <p class="err" id="le" role="alert">${esc(msg)}</p><button class="btn yes" style="width:100%">Sign in</button></form></div>`;
+  $('#lf').onsubmit = async e => { e.preventDefault(); try { await post('/api/login', {name:$('#ln').value, password:$('#lp').value}); start(); } catch(err) { $('#le').textContent = err.message; } };
+}
+
+function shell() {
+  const st = data.stats, wait = data.proposals?.length || 0, probs = data.findings?.length || 0, inc = data.incidents?.length || 0;
+  const calm = !data.findings?.some(f => f.severity === 'crit');
+  const tabs = [['board','Machines'],['problems','Problems', probs],['fixes','Fixes waiting', wait],['feed','Feed'],['add','Add a machine']];
+  $('#app').innerHTML = `<header><div class="eye ${calm?'calm':''}" aria-hidden="true"></div><div class="grow"><h1>A.U.T.O</h1><div class="sub">Autonomous Upkeep &amp; Troubleshooting Officer</div></div>
+   <span class="chip" title="Problems settled in 30 days without the chat model">${st.total ? Math.round(st.without_chat_pct)+'% settled without the chat model' : 'No problems decided yet'}</span>
+   <span class="chip">${data.overseer ? 'Overseer: on' : 'Overseer: off'}</span>
+   <button class="btn" id="out">Sign out</button></header>
+   <nav aria-label="Sections">${tabs.map(([k,t,n]) => `<button data-v="${k}" ${view===k?'aria-current="page"':''}>${t}${n?`<span class="badge" aria-label="${n} waiting">${n}</span>`:''}</button>`).join('')}</nav>
+   <main id="main"></main>`;
+  $('#out').onclick = async () => { await post('/api/logout'); showLogin(); };
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.v; try{localStorage.setItem('auto-view', view)}catch(e){}; shell(); });
+  ({board, problems, fixes, feed, add})[view]?.();
+  if (inc && view === 'problems') {}
+}
+
+function pctBar(v, warn=85, crit=95) { const c = v>=crit?'c':v>=warn?'w':''; return `<div class="bar"><i class="${c}" style="width:${Math.min(100,v||0)}%"></i></div>`; }
+
+function board() {
+  const ms = data.machines;
+  const st = data.stats, L = st.layers || {}, tot = st.total || 0;
+  const seg = k => tot ? `<i class="l-${k}" style="width:${(L[k]||0)*100/tot}%"></i>` : '';
+  $('#main').innerHTML = (ms.length ? `<div class="grid">${ms.map(m => `<button class="card" data-m="${esc(m.id)}">
+    <h3>${esc(m.name)} ${m.live?'<span class="chip" style="padding:1px 8px">USB stick</span>':''}</h3>
+    <div class="muted">${esc(m.platform||m.model||'')}</div>
+    <div class="row" style="margin-top:8px"><span class="state s-${m.state}">${stateName[m.state]}</span>
+    ${m.worst?`<span class="sev sev-${m.worst}">${m.problems} ${m.problems===1?'problem':'problems'}</span>`:'<span class="muted">No problems</span>'}
+    <span class="muted grow" style="text-align:right">${ago(m.last_seen)}</span></div>
+    <div class="bars"><span>CPU</span>${pctBar(m.cpu,90,98)}<span>${Math.round(m.cpu)}%</span><span>Memory</span>${pctBar(m.mem,90,97)}<span>${Math.round(m.mem)}%</span><span>Disk</span>${pctBar(m.disk_max,90,97)}<span>${Math.round(m.disk_max)}%</span>
+    ${m.temp_max?`<span>Temp</span>${pctBar(m.temp_max,85,95)}<span>${Math.round(m.temp_max)}°</span>`:''}</div></button>`).join('')}</div>`
+    : `<div class="card"><h3>No machines yet</h3><p class="muted">Open <b>Add a machine</b> to get a join code and the one-line install for Linux, Windows or Unraid, or a key for the USB stick.</p></div>`) +
+    `<div class="card" style="margin-top:14px"><h3>Who settled the problems (30 days)</h3><div class="layers" role="img" aria-label="rule ${L.rule||0}, memory ${L.memory||0}, decision model ${L.decide||0}, chat model ${L.chat||0}">${seg('rule')}${seg('memory')}${seg('decide')}${seg('chat')}</div>
+    <div class="legend"><span><i class="l-rule"></i>Rules ${L.rule||0}</span><span><i class="l-memory"></i>Memory ${L.memory||0}</span><span><i class="l-decide"></i>Decision model ${L.decide||0}</span><span><i class="l-chat"></i>Chat model ${L.chat||0}</span></div></div>`;
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => openMachine(b.dataset.m));
+}
+
+function decidedLine(f) {
+  if (!f.layer) return '<span class="muted">Waiting to be decided</span>';
+  return `<span class="muted">${esc(f.verdict)} · by ${esc(layerName[f.layer]||f.layer)}${f.model?' ('+esc(f.model)+')':''}: ${esc(f.reason)}</span>`;
+}
+
+function problems() {
+  const fs = data.findings || [], inc = data.incidents || [];
+  $('#main').innerHTML = `${inc.length?`<h2 style="font-size:16px">Being looked into</h2><div class="list">${inc.map(i => `<button class="card" data-i="${i.id}"><h3>${esc(i.title)}</h3><div class="muted">Opened ${ago(i.created)} · tap to read and talk</div></button>`).join('')}</div>`:''}
+  <h2 style="font-size:16px">Open problems</h2>${fs.length?`<div class="list">${fs.map(f => `<div class="card"><div class="row"><span class="sev sev-${f.severity}">${f.severity}</span><b>${esc(f.machine_name)}</b><span class="grow">${esc(f.summary)}</span><span class="muted">${ago(f.first_seen)}</span></div>
+   ${f.evidence?`<div class="muted" style="margin-top:4px">${esc(f.evidence)}</div>`:''}<div style="margin-top:6px">${decidedLine(f)}</div>
+   ${f.incident?`<button class="btn" style="margin-top:8px" data-i="${f.incident}">Open the conversation</button>`:''}</div>`).join('')}</div>`:'<p class="muted">Nothing open. Every machine is fine.</p>'}`;
+  document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => openIncident(+b.dataset.i));
+}
+
+function propCard(p) {
+  return `<div class="card"><div class="row"><b>${esc(p.machine_name||'')}</b><code>${esc(p.action)}${p.target?' '+esc(p.target):''}</code><span class="muted grow">suggested by ${esc(layerName[p.by]||p.by)} · ${ago(p.created)}</span></div>
+  <p style="margin:8px 0">${esc(p.why)}</p><div class="row"><button class="btn yes" data-yes="${p.id}">Yes, run it</button><button class="btn no" data-no="${p.id}">No</button></div></div>`;
+}
+function wireProps(el, after) {
+  el.querySelectorAll('[data-yes],[data-no]').forEach(b => b.onclick = async () => {
+    const yes = !!b.dataset.yes, id = b.dataset.yes || b.dataset.no;
+    b.disabled = true;
+    try { await post(`/api/proposals/${id}/${yes?'yes':'no'}`); say(yes?'Sent to the machine. It runs within seconds.':'Dropped.'); await refresh(); after?.(); } catch(e) { alert(e.message); b.disabled = false; }
+  });
+}
+function fixes() {
+  const ps = data.proposals || [];
+  $('#main').innerHTML = ps.length ? `<div class="list">${ps.map(propCard).join('')}</div>` : '<p class="muted">No fixes waiting for your Yes.</p>';
+  wireProps($('#main'));
+}
+
+function feed() {
+  const es = data.events || [];
+  $('#main').innerHTML = `<div class="card"><table><thead><tr><th>When</th><th>What</th><th>Text</th></tr></thead><tbody>${es.map(e => `<tr><td style="white-space:nowrap">${when(e.ts)}</td><td>${esc(e.kind)}</td><td>${esc(e.text)}</td></tr>`).join('')}</tbody></table></div>
+  ${(data.offline||[]).length?`<h2 style="font-size:16px">Offline reports</h2><div class="list">${data.offline.map(o => { const s = JSON.parse(o.summary); return `<div class="card"><b>${esc(s.n)}</b> <span class="muted">${esc(s.m||'')} · ${when(o.ts)}</span><div class="muted">CPU ${s.c}% · memory ${s.r}% · fullest disk ${s.d}%${s.h?' · '+s.h+' °C':''}</div>${(s.f||[]).map(f => `<div><span class="sev sev-${esc(f[0])}">${esc(f[0])}</span> ${esc(f[1])}</div>`).join('')}</div>`; }).join('')}</div>`:''}`;
+}
+
+function add() {
+  const hub = data.lan_url || location.origin;
+  $('#main').innerHTML = `<div class="two"><div class="card"><h3>A computer or server</h3><p class="muted">One code joins one machine, within a day. The machine only dials out to the hub, so it works behind any router.</p>
+   <label for="cl">Label (optional)</label><input id="cl" type="text" placeholder="garage PC"><p><button class="btn yes" id="mk">Make a join code</button></p><div id="out1"></div></div>
+   <div class="card"><h3>The USB stick</h3><p class="muted">A stick key lets any PC you boot from the A.U.T.O stick join, look-only (no fixes), for 90 days. The same PC comes back as the same machine.</p>
+   <p><button class="btn yes" id="mks">Make a stick key</button></p><div id="out2"></div></div></div>
+   <div class="card" style="margin-top:12px"><h3>Report from a machine with no network</h3><p class="muted">Scan the QR code on the stick's screen with your phone camera and paste the text here, or paste AUTO-OFFLINE.txt from the stick.</p>
+   <label for="ot">Offline code</label><textarea id="ot" rows="3" placeholder="AUTO1:..."></textarea><p class="err" id="oe" role="alert"></p><button class="btn" id="ob">Add the report</button></div>
+   ${(data.codes||[]).length?`<div class="card" style="margin-top:12px"><h3>Codes still open</h3><table><tbody>${data.codes.map(c => `<tr><td>${esc(c.kind==='stick'?'Stick key':'Join code')}</td><td>${esc(c.label)}</td><td>used ${c.uses}×</td><td>until ${when(c.expires)}</td><td><button class="btn danger" data-rv="${c.id}">Revoke</button></td></tr>`).join('')}</tbody></table></div>`:''}`;
+  $('#mk').onclick = async () => { const r = await post('/api/codes', {kind:'once', label:$('#cl').value}); $('#out1').innerHTML = `<p>Code: <b><code>${esc(r.code)}</code></b> (shown once)</p>
+    <label>Linux or Mac (as root)</label><pre>curl -fsSL ${esc(hub)}/install.sh | sudo sh -s -- ${esc(r.code)}</pre>
+    <label>Windows (PowerShell as admin)</label><pre>&amp; ([scriptblock]::Create((irm ${esc(hub)}/install.ps1))) ${esc(r.code)}</pre>
+    <label>Unraid or any Docker host: put this agent.yaml in /mnt/user/appdata/auto-agent/ and start the agent container (docs/agents.md)</label><pre>${esc(r.agent_yaml)}</pre>`; await refresh(false); };
+  $('#mks').onclick = async () => { const r = await post('/api/codes', {kind:'stick'}); $('#out2').innerHTML = `<p>Stick key: <b><code>${esc(r.code)}</code></b></p><label>Save this as <code>auto/agent.yaml</code> on the stick's AUTO-DATA partition (or pass it to scripts/build-iso.sh)</label><pre>${esc(r.agent_yaml)}</pre>`; await refresh(false); };
+  $('#ob').onclick = async () => { try { const r = await post('/api/offline', {text:$('#ot').value}); $('#oe').textContent = ''; say('Added the report from ' + r.added.join(', ')); $('#ot').value = ''; await refresh(); } catch(e) { $('#oe').textContent = e.message; } };
+  document.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => { await api('/api/codes/'+b.dataset.rv, {method:'DELETE'}); await refresh(); });
+}
+
+function spark(samples, key, color) {
+  if (!samples.length) return '<p class="muted">No numbers yet.</p>';
+  const t0 = samples[0].ts, t1 = samples[samples.length-1].ts || t0+1, w = 300, h = 56;
+  const pts = samples.map(s => `${((s.ts-t0)/(t1-t0||1)*w).toFixed(1)},${(h - (s[key]||0)/100*h).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${key} over the last day"><polyline fill="none" stroke="${color}" stroke-width="1.5" points="${pts}"/></svg>`;
+}
+
+const dlg = $('#dlg');
+$('#dlgClose').onclick = () => dlg.close();
+let dlgTimer = null;
+dlg.addEventListener('close', () => { clearInterval(dlgTimer); });
+
+async function openMachine(id) {
+  const r = await api('/api/machines/' + encodeURIComponent(id));
+  const c = r.card, s = r.snapshot;
+  $('#dlgTitle').textContent = c.name;
+  const looks = c.actions.filter(a => !a.changes), changes = c.actions.filter(a => a.changes);
+  const btns = (as, cls) => as.map(a => a.targets?.length ? a.targets.map(t => `<button class="btn ${cls}" data-run="${esc(a.name)}" data-t="${esc(t)}">${esc(a.name.replace('_',' '))} ${esc(t)}</button>`).join('') : `<button class="btn ${cls}" data-run="${esc(a.name)}" data-t="">${esc(a.name.replace('_',' '))}</button>`).join('');
+  $('#dlgBody').innerHTML = `<p class="muted">${esc(s.host?.platform)} · ${esc(s.host?.model||'')} · ${esc(s.cpu?.model||'')} · reports via ${esc(c.hub||'?')} · ${ago(c.last_seen)}</p>
+   <div class="two"><div class="card"><div class="muted">CPU % (24 h)</div>${spark(r.samples,'cpu','#3ccf8e')}</div><div class="card"><div class="muted">Memory % (24 h)</div>${spark(r.samples,'mem','#6aa9ff')}</div></div>
+   <h3>Now</h3><pre>${esc(r.text)}</pre>
+   <h3>Looks</h3><div class="row">${btns(looks,'')}</div>
+   <h3>Fixes on this machine's list</h3>${changes.length?`<p class="muted">Pressing one runs it now; that's your Yes.</p><div class="row">${btns(changes,'danger')}</div>`:`<p class="muted">${c.live?'Booted from the USB stick: look-only.':'None. Turn them on in the machine\'s agent.yaml.'}</p>`}
+   <div id="runout"></div>
+   <h3>Settings</h3><label for="mn">Note for the models (what's normal here)</label><textarea id="mn" rows="2">${esc(c.note)}</textarea>
+   ${changes.length?`<fieldset style="border:1px solid var(--line);border-radius:8px;margin-top:10px"><legend class="muted">Run without asking when the decision model picks it</legend>${changes.filter(a=>a.name!=='reboot').map(a => `<label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" value="${esc(a.name)}" ${c.auto_fix.includes(a.name)?'checked':''}> ${esc(a.name)}</label>`).join('')}</fieldset>`:''}
+   <div class="row" style="margin-top:10px"><button class="btn yes" id="ms">Save</button><button class="btn danger" id="mr">Remove this machine</button></div>
+   <h3>History (30 days)</h3><table><thead><tr><th>Last seen</th><th>Problem</th><th>Decided</th></tr></thead><tbody>${r.findings.map(f => `<tr><td style="white-space:nowrap">${when(f.last_seen)}</td><td><span class="sev sev-${f.severity}">${f.severity}</span> ${esc(f.summary)} <span class="muted">${f.status}</span></td><td>${decidedLine(f)}</td></tr>`).join('')}</tbody></table>
+   <h3>Jobs</h3><table><tbody>${r.jobs.map(j => `<tr><td style="white-space:nowrap">${when(j.created)}</td><td>${esc(j.action)} ${esc(j.target)}</td><td>${esc(j.status)} <span class="muted">by ${esc(j.by)}</span></td><td><details><summary>output</summary><pre>${esc(j.err||'')}\n${esc(j.output||'')}</pre></details></td></tr>`).join('')}</tbody></table>`;
+  dlg.querySelectorAll('[data-run]').forEach(b => b.onclick = async () => {
+    const changing = b.classList.contains('danger');
+    if (changing && !confirm(`Run ${b.dataset.run} ${b.dataset.t} on ${c.name} now?`)) return;
+    try { const j = await post(`/api/machines/${c.id}/run`, {action:b.dataset.run, target:b.dataset.t}); $('#runout').innerHTML = `<p class="muted" role="status">Sent ${esc(j.action)}. The answer shows under Jobs in a few seconds.</p>`; setTimeout(() => dlg.open && openMachine(c.id), 6000); } catch(e) { $('#runout').innerHTML = `<p class="err" role="alert">${esc(e.message)}</p>`; }
+  });
+  $('#ms').onclick = async () => { const af = [...dlg.querySelectorAll('fieldset input:checked')].map(i => i.value); await api('/api/machines/'+c.id, {method:'PUT', body:JSON.stringify({note:$('#mn').value, auto_fix:af})}); say('Saved'); };
+  $('#mr').onclick = async () => { if (!confirm(`Remove ${c.name}? Its agent stops being accepted; join it again to bring it back.`)) return; await api('/api/machines/'+c.id, {method:'DELETE'}); dlg.close(); refresh(); };
+  if (!dlg.open) dlg.showModal();
+}
+
+async function openIncident(id) {
+  const draw = async () => {
+    const r = await api('/api/incidents/' + id), i = r.incident;
+    $('#dlgTitle').textContent = i.title;
+    const keep = $('#it')?.value || '';
+    $('#dlgBody').innerHTML = `<div class="list">${(i.messages||[]).map(m => `<div class="msg ${m.role}"><div class="who">${m.role==='wizard'?'You':m.role==='auto'?'A.U.T.O':'Note'} · ${when(m.ts)}</div>${esc(m.content)}${m.meta?`<details><summary class="muted">what it looked at</summary><pre>${esc(m.meta)}</pre></details>`:''}</div>`).join('')}
+     ${r.thinking?'<div class="msg note" role="status">A.U.T.O is looking into it…</div>':''}</div>
+     ${(r.proposals||[]).filter(p=>p.status==='waiting').map(p => propCard({...p, machine_name:r.machine_name})).join('')}
+     ${i.status==='open'?`<form id="if" style="margin-top:12px"><label for="it">Tell A.U.T.O something or ask</label><textarea id="it" rows="2"></textarea><div class="row" style="margin-top:8px"><button class="btn yes">Send</button><button class="btn" type="button" id="ic">Close this problem</button></div></form>`:'<p class="muted">Closed.</p>'}`;
+    if ($('#it')) $('#it').value = keep;
+    wireProps(dlg, draw);
+    if ($('#if')) {
+      $('#if').onsubmit = async e => { e.preventDefault(); const t = $('#it').value.trim(); if (!t) return; await post(`/api/incidents/${id}/say`, {text:t}); $('#it').value=''; draw(); };
+      $('#ic').onclick = async () => { await post(`/api/incidents/${id}/close`); dlg.close(); refresh(); };
+    }
+  };
+  await draw();
+  clearInterval(dlgTimer); dlgTimer = setInterval(() => { if (document.activeElement?.id !== 'it') draw(); }, 5000);
+  if (!dlg.open) dlg.showModal();
+}
+
+async function refresh(redraw=true) {
+  data = await api('/api/overview');
+  if (redraw && !dlg.open) shell();
+}
+async function start() {
+  try { await refresh(); } catch(e) { return; }
+  clearInterval(timer); timer = setInterval(() => refresh(view !== 'add').catch(()=>{}), 10000);
+}
+start();
+</script>
+</body>
+</html>

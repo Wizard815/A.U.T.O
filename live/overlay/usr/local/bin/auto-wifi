@@ -1,0 +1,16 @@
+#!/bin/sh
+# Join a Wi-Fi network for this boot only. The name and password live in
+# /run (memory) and are gone when the PC turns off.
+set -e
+ip link | grep -q 'wl' || { echo "No Wi-Fi card found (or it needs firmware this stick doesn't have). Use Ethernet or phone USB tethering."; exit 1; }
+IF=$(ls /sys/class/net | grep '^wl' | head -n1)
+ip link set "$IF" up
+echo "Networks nearby:"; iw dev "$IF" scan 2>/dev/null | sed -n 's/^\tSSID: //p' | sort -u | head -20
+printf "Network name: "; read -r SSID
+stty -echo; printf "Password (empty for an open network): "; read -r PSK; stty echo; echo
+umask 077
+if [ -n "$PSK" ]; then wpa_passphrase "$SSID" "$PSK" > /run/wpa.conf; else printf 'network={\n ssid="%s"\n key_mgmt=NONE\n}\n' "$SSID" > /run/wpa.conf; fi
+pkill -f "wpa_supplicant.*$IF" 2>/dev/null || true
+wpa_supplicant -B -i "$IF" -c /run/wpa.conf
+udhcpc -b -i "$IF" -p "/run/udhcpc.$IF.pid"
+echo "Joined $SSID for this boot. Switch back with Alt+F1."

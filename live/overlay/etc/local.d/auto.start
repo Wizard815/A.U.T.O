@@ -1,0 +1,18 @@
+#!/bin/sh
+# Find the stick, make its auto/ folder writable, and start networking on
+# every wired or USB-tethered interface. No Wi-Fi details are ever stored.
+STICK=""
+for d in /media/*; do
+  [ -f "$d/.alpine-release" ] && [ -d "$d/boot" ] && STICK="$d" && break
+done
+if [ -n "$STICK" ]; then
+  mount -o remount,rw "$STICK" 2>/dev/null
+  ln -sfn "$STICK" /media/auto-stick
+  mkdir -p "$STICK/auto"
+fi
+# Phone USB tethering (Android: rndis/cdc_ether/cdc_ncm; iPhone: ipheth) and
+# common USB Ethernet dongles.
+for m in rndis_host cdc_ether cdc_ncm cdc_mbim ipheth r8152 ax88179_178a asix; do
+  modprobe -q "$m" 2>/dev/null
+done
+/usr/local/bin/auto-net >/dev/null 2>&1 &

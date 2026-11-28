@@ -1,0 +1,16 @@
+#!/bin/sh
+# The agent's screen. Uses the stick's auto/agent.yaml (from the hub's
+# "Make a stick key"), or the built-in one, which only checks and shows the
+# QR code.
+TTY=${1:-tty1}
+exec </dev/$TTY >/dev/$TTY 2>&1
+CFG=/etc/auto-agent/agent.yaml
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  [ -e /media/auto-stick ] && break; sleep 1
+done
+[ -f /media/auto-stick/auto/agent.yaml ] && CFG=/media/auto-stick/auto/agent.yaml
+if [ ! -e /media/auto-stick ]; then
+  # Booted some other way (a CD, a VM): keep reports in memory.
+  mkdir -p /run/auto-stick/auto && ln -sfn /run/auto-stick /media/auto-stick
+fi
+exec /usr/local/bin/auto-agent run --console --config "$CFG"
