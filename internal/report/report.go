@@ -22,7 +22,59 @@ type Snapshot struct {
 	Net        []NetIf     `json:"net,omitempty"`
 	Reach      []Reach     `json:"reach,omitempty"`
 	Bench      *Bench      `json:"bench,omitempty"`
+	Unraid     *Unraid     `json:"unraid,omitempty"`
+	Linux      *Linux      `json:"linux,omitempty"`
+	Plugins    []Plugin    `json:"plugins,omitempty"`
 	Errors     []string    `json:"errors,omitempty"`
+}
+
+// Unraid is the array as Unraid itself sees it (emhttp's var.ini and
+// disks.ini), so no plugin or privileged container is needed.
+type Unraid struct {
+	ArrayState    string       `json:"array_state"` // STARTED, STOPPED, ...
+	ParityRunning bool         `json:"parity_running,omitempty"`
+	ParityPct     float64      `json:"parity_pct,omitempty"`
+	ParityErrors  int64        `json:"parity_errors,omitempty"` // from the last check
+	ParityAt      int64        `json:"parity_at,omitempty"`     // when the last check ended (unix)
+	Disks         []UnraidDisk `json:"disks,omitempty"`
+}
+
+type UnraidDisk struct {
+	Name   string `json:"name"` // parity, disk1, cache, ...
+	Device string `json:"device,omitempty"`
+	Status string `json:"status"` // DISK_OK, DISK_DSBL, DISK_INVALID, ...
+	TempC  int64  `json:"temp_c,omitempty"`
+	Errors int64  `json:"errors,omitempty"`
+	Type   string `json:"type,omitempty"`
+}
+
+// Linux is what a normal distro adds: updates, reboots, memory kills, log errors.
+type Linux struct {
+	Distro          string `json:"distro,omitempty"` // apt, dnf, pacman
+	Updates         int    `json:"updates"`
+	SecurityUpdates int    `json:"security_updates"`
+	UpdatesAt       int64  `json:"updates_at,omitempty"`
+	RebootNeeded    bool   `json:"reboot_needed,omitempty"`
+	RebootWhy       string `json:"reboot_why,omitempty"`
+	OOMKills        int    `json:"oom_kills_1h"`
+	JournalErrors   int    `json:"journal_errors_1h"`
+	LastErrors      string `json:"last_errors,omitempty"` // a few recent error lines, secrets removed
+}
+
+// Plugin is one plugin's last answer.
+type Plugin struct {
+	Name     string             `json:"name"`
+	Metrics  map[string]float64 `json:"metrics,omitempty"`
+	Problems []Finding          `json:"problems,omitempty"`
+	Err      string             `json:"err,omitempty"`
+	At       time.Time          `json:"at"`
+}
+
+// Metric is one extra number with labels, for Overseer.
+type Metric struct {
+	Name   string            `json:"name"`
+	Labels map[string]string `json:"labels,omitempty"`
+	Value  float64           `json:"value"`
 }
 
 type Host struct {

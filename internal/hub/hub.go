@@ -25,6 +25,7 @@ import (
 type Settings struct {
 	Owner      string // the one account, "wizard"
 	ReadToken  string // DASH glance and /metrics
+	MCPToken   string // Hermes Studio's /mcp
 	PublicURL  string // how agents off the LAN reach the hub (Cloudflare tunnel)
 	LANURL     string // how agents at home reach it
 	SampleDays int
@@ -491,6 +492,10 @@ func (h *Hub) Queue(ctx context.Context, m *db.Machine, action, target, proposal
 
 // Look runs a look and waits for its answer (for the chat model).
 func (h *Hub) Look(ctx context.Context, machine, action, target string) (string, error) {
+	return h.look(ctx, machine, action, target, "chat")
+}
+
+func (h *Hub) look(ctx context.Context, machine, action, target, by string) (string, error) {
 	if !agentd.Looks[action] {
 		return "", fmt.Errorf("%s isn't a look; use propose_fix for changes", action)
 	}
@@ -499,7 +504,7 @@ func (h *Hub) Look(ctx context.Context, machine, action, target string) (string,
 		return "", fmt.Errorf("no machine called %s", machine)
 	}
 	ch := make(chan report.Result, 1)
-	j, err := h.Queue(ctx, m, action, target, "", "chat")
+	j, err := h.Queue(ctx, m, action, target, "", by)
 	if err != nil {
 		return "", err
 	}
@@ -575,6 +580,8 @@ func byWho(by string) string {
 		return "automatic, on this machine's auto-fix list"
 	case "wizard":
 		return "Wizard pressed it"
+	case "hermes":
+		return "Wizard said Yes to Hermes Studio's proposal"
 	}
 	return "Wizard said Yes to " + by + "'s proposal"
 }

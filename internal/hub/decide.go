@@ -19,6 +19,7 @@ const (
 	LayerMemory = "memory" // the same problem was decided this week
 	LayerDecide = "decide" // the small decision model
 	LayerChat   = "chat"   // the chat model, for the hard ones
+	LayerHermes = "hermes" // Hermes Studio, through /mcp
 )
 
 func (h *Hub) decider(ctx context.Context) {
@@ -147,6 +148,8 @@ func layerName(layer, model string) string {
 		return "a rule"
 	case LayerMemory:
 		return "memory of last time"
+	case LayerHermes:
+		return "Hermes Studio"
 	}
 	if model != "" {
 		return model
@@ -293,7 +296,13 @@ func (c *chatTools) PastIncidents(ctx context.Context, q string) (string, error)
 }
 
 func (c *chatTools) Propose(ctx context.Context, machine string, incident int64, action, target, why string) (string, error) {
-	m, err := c.h.DB.Machine(ctx, machine)
+	return c.h.Propose(ctx, machine, incident, action, target, why, LayerChat)
+}
+
+// Propose offers Wizard a fix from the machine's own list. It never runs
+// anything: the proposal waits for Wizard's Yes on the page.
+func (h *Hub) Propose(ctx context.Context, machine string, incident int64, action, target, why, by string) (string, error) {
+	m, err := h.DB.Machine(ctx, machine)
 	if err != nil {
 		return "", fmt.Errorf("no machine called %s", machine)
 	}
@@ -302,15 +311,17 @@ func (c *chatTools) Propose(ctx context.Context, machine string, incident int64,
 		return "", fmt.Errorf("%s %s isn't a fix on %s's list", action, target, m.Name)
 	}
 	var finding int64
-	if inc, err := c.h.DB.Incident(ctx, incident); err == nil {
+	if inc, err := h.DB.Incident(ctx, incident); err == nil && inc.Machine == m.ID {
 		finding = inc.Finding
+	} else {
+		incident = 0
 	}
-	p, isNew, err := c.h.DB.AddProposal(ctx, db.Proposal{ID: NewID("p_"), Machine: m.ID, Finding: finding, Incident: incident, Action: action, Target: target, Why: why, By: LayerChat})
+	p, isNew, err := h.DB.AddProposal(ctx, db.Proposal{ID: NewID("p_"), Machine: m.ID, Finding: finding, Incident: incident, Action: action, Target: target, Why: trim(why, 500), By: by})
 	if err != nil {
 		return "", err
 	}
 	if isNew {
-		c.h.notify(ctx, "Fix waiting on "+m.Name, fmt.Sprintf("%s %s: %s", action, target, why), 3)
+		h.notify(ctx, "Fix waiting on "+m.Name, fmt.Sprintf("%s %s: %s", action, target, why), 3)
 	}
 	return "Offered to Wizard (" + p.ID + "). It runs only if Wizard presses Yes.", nil
 }

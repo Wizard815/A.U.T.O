@@ -35,6 +35,7 @@ type Config struct {
 	Limits        rules.Limits  `yaml:"limits"`
 	Live          bool          `yaml:"live"`
 	Actions       ActionConfig  `yaml:"actions"`
+	Plugins       PluginConfig  `yaml:"plugins"`
 	// JoinCode is used once when there's no token yet (the USB stick puts
 	// its stick key here).
 	JoinCode string `yaml:"join_code"`
@@ -47,7 +48,10 @@ type ActionConfig struct {
 	CleanDays        int      `yaml:"clean_days"`
 	VacuumJournal    bool     `yaml:"vacuum_journal"`
 	PruneImages      bool     `yaml:"prune_images"`
-	Reboot           bool     `yaml:"reboot"`
+	// UpdatePackages installs pending updates (apt: unattended-upgrade or
+	// upgrade; dnf: security only; pacman: -Syu). Never runs on its own.
+	UpdatePackages bool `yaml:"update_packages"`
+	Reboot         bool `yaml:"reboot"`
 }
 
 func DefaultState() string {
@@ -78,6 +82,10 @@ func Load(path string) (*Config, error) {
 			return nil, fmt.Errorf("%s isn't valid YAML: %v", path, err)
 		}
 	}
+	if c.Docker == "" {
+		// The Unraid compose file points the agent at its socket proxy this way.
+		c.Docker = os.Getenv("AUTO_AGENT_DOCKER")
+	}
 	c.fill()
 	return c, nil
 }
@@ -101,6 +109,15 @@ func (c *Config) fill() {
 	if c.SMART == nil {
 		t := true
 		c.SMART = &t
+	}
+	if c.Plugins.Dir == "" {
+		c.Plugins.Dir = DefaultPluginDir()
+	}
+	if c.Plugins.Every <= 0 {
+		c.Plugins.Every = 5 * time.Minute
+	}
+	if c.Plugins.Timeout <= 0 {
+		c.Plugins.Timeout = 30 * time.Second
 	}
 	if c.Actions.CleanDays <= 0 {
 		c.Actions.CleanDays = 7

@@ -1,0 +1,20 @@
+#!/bin/sh
+# A.U.T.O plugin: a UPS through NUT (upsc). Set UPS_NAME (default ups@localhost).
+# Metrics: ups_charge_pct, ups_load_pct, ups_runtime_s, ups_on_battery.
+ups=${UPS_NAME:-ups@localhost}
+command -v upsc >/dev/null 2>&1 || { echo '{"metrics":{},"problems":[]}'; exit 0; }
+upsc "$ups" 2>/dev/null | awk '
+BEGIN { FS = ": " }
+$1 == "battery.charge"  { c = $2 }
+$1 == "ups.load"        { l = $2 }
+$1 == "battery.runtime" { r = $2 }
+$1 == "ups.status"      { s = $2 }
+END {
+  ob = (s ~ /OB/) ? 1 : 0
+  printf "{\"metrics\":{\"ups_charge_pct\":%d,\"ups_load_pct\":%d,\"ups_runtime_s\":%d,\"ups_on_battery\":%d},\"problems\":[", c, l, r, ob
+  if (s == "") printf "{\"key\":\"gone\",\"severity\":\"warn\",\"summary\":\"the UPS is not answering\"}"
+  else if (s ~ /LB/) printf "{\"key\":\"battery\",\"severity\":\"crit\",\"summary\":\"the UPS battery is low (%d%%)\"}", c
+  else if (ob) printf "{\"key\":\"battery\",\"severity\":\"warn\",\"summary\":\"on UPS battery (%d%%, %d min left)\"}", c, r / 60
+  else if (s ~ /RB/) printf "{\"key\":\"replace\",\"severity\":\"warn\",\"summary\":\"the UPS says its battery needs replacing\"}"
+  print "]}"
+}'

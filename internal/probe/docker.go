@@ -15,20 +15,40 @@ import (
 	"github.com/wizard815/auto/internal/report"
 )
 
-// Docker is a tiny Docker Engine API client over the unix socket.
+// Docker is a tiny Docker Engine API client. Socket is a unix socket path
+// (/var/run/docker.sock) or a socket proxy address (tcp://auto-docker-proxy:2375
+// or http://...), which is safer: the proxy lets through only what it allows.
 type Docker struct{ Socket string }
 
+// remote is the base URL when Socket is a TCP address.
+func (d Docker) remote() string {
+	switch {
+	case strings.HasPrefix(d.Socket, "tcp://"):
+		return "http://" + strings.TrimPrefix(d.Socket, "tcp://")
+	case strings.HasPrefix(d.Socket, "http://"), strings.HasPrefix(d.Socket, "https://"):
+		return strings.TrimRight(d.Socket, "/")
+	}
+	return ""
+}
+
 func (d Docker) client() *http.Client {
+	if d.remote() != "" {
+		return &http.Client{Timeout: 30 * time.Second}
+	}
 	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var nd net.Dialer
-			return nd.DialContext(ctx, "unix", d.Socket)
+			return nd.DialContext(ctx, "unix", strings.TrimPrefix(d.Socket, "unix://"))
 		}}}
 }
 
 // Do sends one request and returns the body, or an error with Docker's message.
 func (d Docker) Do(ctx context.Context, method, path string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, method, "http://docker"+path, nil)
+	base := d.remote()
+	if base == "" {
+		base = "http://docker"
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -43,6 +63,9 @@ func (d Docker) Do(ctx context.Context, method, path string) ([]byte, error) {
 			Message string `json:"message"`
 		}
 		json.Unmarshal(b, &m)
+		if resp.StatusCode == 403 && d.remote() != "" {
+			return nil, fmt.Errorf("the Docker socket proxy at %s doesn't allow %s %s; turn it on in the proxy's settings if you want it", d.Socket, method, strings.SplitN(path, "?", 2)[0])
+		}
 		return nil, fmt.Errorf("Docker answered %d: %s", resp.StatusCode, m.Message)
 	}
 	return b, nil

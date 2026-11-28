@@ -1,0 +1,28 @@
+#!/bin/sh
+# A.U.T.O plugin: AMD GPUs (the MI50s) from sysfs. No rocm-smi needed, so it
+# also works inside the Unraid agent container (it reads $HOST_SYS).
+# Metrics: gpuN_temp_c, gpuN_junction_c, gpuN_busy_pct, gpuN_vram_pct.
+sys=${HOST_SYS:-/sys}
+warn=${AMDGPU_JUNCTION_WARN:-95}
+metrics="" problems="" n=0
+for dev in "$sys"/class/drm/card[0-9]*/device; do
+  [ "$(cat "$dev/vendor" 2>/dev/null)" = "0x1002" ] || continue
+  case "$dev" in *-*) continue ;; esac   # connectors like card0-DP-1
+  g="gpu$n"; n=$((n + 1))
+  hw=$(ls -d "$dev"/hwmon/hwmon* 2>/dev/null | head -n1)
+  add() { metrics="$metrics${metrics:+,}\"$1\":$2"; }
+  [ -r "$hw/temp1_input" ] && add "${g}_temp_c" $(( $(cat "$hw/temp1_input") / 1000 ))
+  if [ -r "$hw/temp2_input" ]; then
+    j=$(( $(cat "$hw/temp2_input") / 1000 ))
+    add "${g}_junction_c" "$j"
+    if [ "$j" -ge "$warn" ]; then
+      problems="$problems${problems:+,}{\"key\":\"$g-hot\",\"severity\":\"warn\",\"sustain\":3,\"summary\":\"$g is hot (junction $j °C)\",\"evidence\":\"warning at $warn °C; check the fans and airflow\"}"
+    fi
+  fi
+  [ -r "$dev/gpu_busy_percent" ] && add "${g}_busy_pct" "$(cat "$dev/gpu_busy_percent")"
+  if [ -r "$dev/mem_info_vram_used" ] && [ -r "$dev/mem_info_vram_total" ]; then
+    used=$(cat "$dev/mem_info_vram_used") total=$(cat "$dev/mem_info_vram_total")
+    [ "$total" -gt 0 ] && add "${g}_vram_pct" $(( used * 100 / total ))
+  fi
+done
+printf '{"metrics":{%s},"problems":[%s]}\n' "$metrics" "$problems"

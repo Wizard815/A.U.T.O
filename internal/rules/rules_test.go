@@ -43,3 +43,54 @@ func TestRules_BenchSlower(t *testing.T) {
 		t.Fatalf("%+v", fs)
 	}
 }
+
+func TestRules_UnraidLinuxAndPlugins(t *testing.T) {
+	s := report.Snapshot{
+		Unraid: &report.Unraid{ArrayState: "STARTED", ParityErrors: 4, Disks: []report.UnraidDisk{
+			{Name: "parity", Status: "DISK_OK", TempC: 41},
+			{Name: "disk1", Status: "DISK_DSBL"},
+			{Name: "disk2", Status: "DISK_OK", Errors: 7},
+			{Name: "disk3", Status: "DISK_OK", TempC: 56},
+			{Name: "cache", Status: "DISK_OK", TempC: 72},
+		}},
+		Linux: &report.Linux{Distro: "apt", Updates: 30, SecurityUpdates: 5, RebootNeeded: true, OOMKills: 2, JournalErrors: 150},
+		Plugins: []report.Plugin{
+			{Name: "zfs", Problems: []report.Finding{{Key: "tank", Severity: "panic", Summary: "pool tank is degraded", Sustain: 99, Tags: []string{"auto-ok"}}}},
+			{Name: "ups", Err: "took longer than 30s"},
+		},
+	}
+	got := map[string]report.Finding{}
+	for _, f := range Check(s, Limits{}) {
+		got[f.Key] = f
+	}
+	want := map[string]string{"unraid:parity": "warn", "unraid:disk1": "crit", "unraid:disk2": "warn", "unraid:disk3:temp": "crit",
+		"unraid:cache:temp": "warn", "linux:security-updates": "warn", "linux:reboot": "warn", "linux:oom": "warn", "linux:journal": "warn",
+		"plugin:zfs:tank": "warn", "plugin:ups": "info"}
+	for k, v := range want {
+		if got[k].Severity != v {
+			t.Errorf("%s: got %q want %q", k, got[k].Severity, v)
+		}
+	}
+	for _, k := range []string{"unraid:array", "unraid:parity:temp", "linux:updates"} {
+		if _, ok := got[k]; ok {
+			t.Errorf("%s should not be a finding", k)
+		}
+	}
+	if f := got["plugin:zfs:tank"]; f.Sustain != 10 || f.Tags != nil || f.Check != "plugin" {
+		t.Errorf("a plugin can't set its own tags or a huge sustain: %+v", f)
+	}
+	if fx := got["linux:security-updates"].Fixes; len(fx) != 1 || fx[0].Action != "update_packages" {
+		t.Errorf("fixes %+v", fx)
+	}
+	s.Unraid = &report.Unraid{ArrayState: "STOPPED", ParityRunning: true, ParityErrors: 2}
+	got = map[string]report.Finding{}
+	for _, f := range Check(s, Limits{}) {
+		got[f.Key] = f
+	}
+	if got["unraid:array"].Severity != "warn" {
+		t.Error("a stopped array should be a problem")
+	}
+	if _, ok := got["unraid:parity"]; ok {
+		t.Error("errors during a running check aren't final yet")
+	}
+}

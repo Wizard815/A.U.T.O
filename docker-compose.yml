@@ -25,17 +25,43 @@ services:
       HOST_PROC: /host/proc
       HOST_SYS: /host/sys
       HOST_ETC: /host/etc
+      # Docker through the proxy below, never the raw socket.
+      AUTO_AGENT_DOCKER: tcp://auto-docker-proxy:2375
     volumes:
-      - /mnt/user/appdata/auto-agent:/config          # agent.yaml, identity, spool
+      - /mnt/user/appdata/auto-agent:/config          # agent.yaml, identity, spool, plugins.d
+      # Also gives the agent Unraid's own view of the array
+      # (/var/local/emhttp/var.ini and disks.ini).
       - /:/host:ro,rslave
-      # Container states, logs and the restarts listed in agent.yaml.
-      - /var/run/docker.sock:/var/run/docker.sock
     # For drive health (smartctl) the agent needs the disks. Unraid already
-    # watches SMART itself; turn this on to have A.U.T.O read it too.
+    # watches SMART itself (and A.U.T.O reads that from disks.ini); turn this
+    # on to have A.U.T.O run smartctl too.
     # privileged: true
-    networks: [ai_net]
-    depends_on: [auto]
+    networks: [ai_net, auto_docker]
+    depends_on: [auto, auto-docker-proxy]
+
+  # The Docker socket, cut down: list containers, read their logs, restart
+  # them. No creating, exec, deleting, images or volumes. The restarts the
+  # agent may do are still only the ones in its agent.yaml.
+  auto-docker-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    container_name: auto-docker-proxy
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      ALLOW_RESTARTS: 1
+      INFO: 1
+      POST: 0
+      DISABLE_IPV6: 1
+      # prune_images needs these two as well:
+      # IMAGES: 1
+      # POST: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [auto_docker]
 
 networks:
   ai_net:
     external: true
+  # Only the agent can reach the proxy.
+  auto_docker:
+    internal: true

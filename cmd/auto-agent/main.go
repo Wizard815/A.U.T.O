@@ -98,11 +98,13 @@ func main() {
 		a.Run(ctx)
 	case "once":
 		s := a.Snap(ctx)
+		s.Plugins = a.PluginResults(ctx)
 		fs := rules.Check(s, cfg.Limits)
 		out, _ := json.MarshalIndent(map[string]any{"snapshot": s, "findings": fs}, "", "  ")
 		fmt.Println(string(out))
 	case "qr":
 		s := a.Snap(ctx)
+		s.Plugins = a.PluginResults(ctx)
 		r := report.Report{Snapshot: s, Findings: rules.Check(s, cfg.Limits)}
 		text := offline.Encode(offline.FromReport(r, serialHash(s.Host.Serial)))
 		q, err := offline.Terminal(text)

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -160,6 +161,29 @@ func (o *Overseer) TimelineKinds() map[string]int {
 	out := map[string]int{}
 	for _, r := range o.Timeline {
 		out[fmt.Sprint(r["kind"])]++
+	}
+	return out
+}
+
+// MetricNames is every metric name pushed, with its labels, e.g.
+// "auto_unraid_disk_temp_c{disk=disk1,machine=nas}".
+func (o *Overseer) MetricNames() map[string]bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	out := map[string]bool{}
+	for _, r := range o.Records {
+		d, _ := r["data"].(map[string]any)
+		ss, _ := d["samples"].([]any)
+		for _, s := range ss {
+			m, _ := s.(map[string]any)
+			ls, _ := m["labels"].(map[string]any)
+			keys := make([]string, 0, len(ls))
+			for k, v := range ls {
+				keys = append(keys, fmt.Sprintf("%s=%v", k, v))
+			}
+			sort.Strings(keys)
+			out[fmt.Sprintf("%v{%s}", m["name"], strings.Join(keys, ","))] = true
+		}
 	}
 	return out
 }

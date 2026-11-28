@@ -182,6 +182,15 @@ func MetricsRecord(machine string, s db.Sample) map[string]any {
 		add("auto_bench_disk_write_mbs", b.DiskWriteMB)
 		add("auto_bench_disk_read_mbs", b.DiskReadMB)
 	}
+	for _, m := range s.Extra {
+		ls := map[string]string{"machine": machine}
+		for k, v := range m.Labels {
+			if k != "machine" {
+				ls[k] = v
+			}
+		}
+		samples = append(samples, map[string]any{"name": m.Name, "labels": ls, "value": m.Value})
+	}
 	return map[string]any{"id": machine + "-" + ts, "ts": ts, "kind": "metrics", "data": map[string]any{"samples": samples}}
 }
 

@@ -41,7 +41,7 @@ func newRig(t *testing.T) *rig {
 	os := httptest.NewServer(ov)
 	t.Cleanup(func() { as.Close(); os.Close() })
 	b := &brain.Brain{Models: &brain.Models{URL: as.URL + "/v1"}, Decide: "auto-decide", Chat: "auto-chat", Fallback: "auto-fallback"}
-	h := New(d, b, Settings{ReadToken: "read-token", Overseer: Overseer{URL: os.URL, Token: "ingest-token"}}, log.New(io.Discard, "", 0))
+	h := New(d, b, Settings{ReadToken: "read-token", MCPToken: "mcp-token", Overseer: Overseer{URL: os.URL, Token: "ingest-token"}}, log.New(io.Discard, "", 0))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	h.Start(ctx)

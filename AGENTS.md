@@ -9,9 +9,9 @@ A.U.T.O (Autonomous Upkeep & Troubleshooting Officer) is Wizard's own multi-mach
 | `internal/report` | wire types shared by both |
 | `internal/rules` | findings from a snapshot (the free layer) |
 | `internal/probe`, `internal/bench` | the snapshot and benchmark (Linux, Windows, macOS) |
-| `internal/agentd` | agent loop, spool, its own fix list (`actions.go`) |
+| `internal/agentd` | agent loop, spool, its own fix list (`actions.go`), plugins (`plugins.go`) |
 | `internal/offline` | the no-network QR code |
-| `internal/hub` | reports, deciding (`decide.go`), jobs, page, Overseer push |
+| `internal/hub` | reports, deciding (`decide.go`), jobs, page, Overseer push, Hermes Studio MCP (`mcp.go`) |
 | `internal/hub/brain` | decision model + chat model (via Argos) |
 | `internal/fakes` | fake Argos and Overseer for tests and `demo/` |
 | `live/`, `scripts/build-live.sh` | the USB stick image |
@@ -24,6 +24,8 @@ A.U.T.O (Autonomous Upkeep & Troubleshooting Officer) is Wizard's own multi-mach
 - **Stick machines only look.** Stick keys join look-only; the hub drops changing actions they offer.
 - **Models decide only within code checks**: unlisted fixes, low confidence, and waving off a critical problem all become escalate.
 - **Agents dial out only**; nothing listens on a machine.
+- **Docker through the socket proxy** on Unraid, never the raw socket in the agent.
+- **Hermes (MCP) reads, looks and proposes**; its proposals wait for Wizard's Yes like any other. Plugins live only on the machine and are refused when others can write them.
 - **Overseer is push only.** Never make Overseer call the hub.
 - Secrets in env vars only. Dependencies pinned, at least two weeks old.
 - New behaviour gets a test (`go test ./...`), security rules especially. Test names: `TestHub_*`, `TestRunner_*`, `TestAgent_*`, `TestRules_*`, `TestProbe_*`, `TestOffline_*`, `TestConfig_*`.

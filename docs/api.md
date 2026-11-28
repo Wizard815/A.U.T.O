@@ -18,6 +18,10 @@
 
 `GET /api/glance`, `GET /metrics`.
 
+## Hermes Studio (`AUTO_MCP_TOKEN`)
+
+`POST /mcp`: MCP over HTTP (JSON-RPC 2.0, one request per call, JSON replies). Methods `initialize`, `ping`, `tools/list`, `tools/call`; notifications get 202. Tools in [integrations.md](integrations.md#hermes-studio).
+
 ## Open
 
 `GET /`, `GET /health`, `GET /install.sh`, `GET /install.ps1`, `GET /download/auto-agent-{os}-{arch}[.exe]`.

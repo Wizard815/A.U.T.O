@@ -106,6 +106,10 @@ func Take(ctx context.Context, o Options) report.Snapshot {
 	}
 	s.Net = netIfs(ctx)
 	s.Reach = reach(ctx, o.Reach)
+	s.Unraid = unraid()
+	if !o.Live {
+		s.Linux = distro(ctx)
+	}
 	return s
 }
 

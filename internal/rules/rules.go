@@ -22,6 +22,11 @@ type Limits struct {
 	TempCrit   float64 `yaml:"temp_crit" json:"temp_crit"`
 	WearWarn   int64   `yaml:"wear_warn" json:"wear_warn"`
 	BenchDrop  float64 `yaml:"bench_drop" json:"bench_drop"` // fraction slower than usual
+	// Unraid array drives (spinning disks run cooler than NVMe cache).
+	DriveTempWarn float64 `yaml:"drive_temp_warn" json:"drive_temp_warn"`
+	DriveTempCrit float64 `yaml:"drive_temp_crit" json:"drive_temp_crit"`
+	// JournalErrors per hour before it counts as a problem.
+	JournalErrors int `yaml:"journal_errors" json:"journal_errors"`
 	// Ignore lists finding keys or key prefixes ("disk:/boot", "container:") to skip.
 	Ignore []string `yaml:"ignore" json:"ignore,omitempty"`
 }
@@ -41,6 +46,11 @@ func (l Limits) withDefaults() Limits {
 	d(&l.TempWarn, 85)
 	d(&l.TempCrit, 95)
 	d(&l.BenchDrop, 0.35)
+	d(&l.DriveTempWarn, 50)
+	d(&l.DriveTempCrit, 55)
+	if l.JournalErrors == 0 {
+		l.JournalErrors = 100
+	}
 	if l.WearWarn == 0 {
 		l.WearWarn = 90
 	}
@@ -160,6 +170,16 @@ func Check(s report.Snapshot, lim Limits) []report.Finding {
 		}
 	}
 
+	if u := s.Unraid; u != nil {
+		unraidChecks(u, lim, add)
+	}
+	if l := s.Linux; l != nil {
+		linuxChecks(l, lim, add)
+	}
+	for _, p := range s.Plugins {
+		pluginChecks(p, add)
+	}
+
 	if len(s.Errors) > 0 {
 		add(report.Finding{Key: "probe", Check: "probe", Severity: report.Info,
 			Summary: "some checks couldn't run", Evidence: strings.Join(s.Errors, "; ")})
@@ -231,4 +251,91 @@ func Rank(sev string) int {
 		return 1
 	}
 	return 0
+}
+
+func unraidChecks(u *report.Unraid, lim Limits, add func(report.Finding)) {
+	if u.ArrayState != "" && u.ArrayState != "STARTED" {
+		add(report.Finding{Key: "unraid:array", Check: "unraid", Severity: report.Warn, Sustain: 2,
+			Summary: "the Unraid array isn't started (" + strings.ToLower(u.ArrayState) + ")"})
+	}
+	if !u.ParityRunning && u.ParityErrors > 0 {
+		add(report.Finding{Key: "unraid:parity", Check: "unraid", Severity: report.Warn,
+			Summary: fmt.Sprintf("the last parity check found %d errors", u.ParityErrors)})
+	}
+	for _, d := range u.Disks {
+		key := "unraid:" + d.Name
+		switch {
+		case d.Status != "DISK_OK":
+			add(report.Finding{Key: key, Check: "unraid", Severity: report.Crit, Tags: []string{"backup-now"},
+				Summary:  fmt.Sprintf("Unraid %s is %s", d.Name, strings.ToLower(strings.TrimPrefix(d.Status, "DISK_"))),
+				Evidence: fmt.Sprintf("%s (%s), status %s", d.Name, d.Device, d.Status)})
+		case d.Errors > 0:
+			add(report.Finding{Key: key, Check: "unraid", Severity: report.Warn,
+				Summary:  fmt.Sprintf("Unraid %s has %d read/write errors", d.Name, d.Errors),
+				Evidence: fmt.Sprintf("%s (%s); a cable or the drive itself", d.Name, d.Device)})
+		default:
+			warn, crit := lim.DriveTempWarn, lim.DriveTempCrit
+			if !strings.HasPrefix(d.Name, "disk") && !strings.HasPrefix(d.Name, "parity") {
+				warn, crit = lim.TempWarn-15, lim.TempWarn-5 // cache pools are usually NVMe
+			}
+			if t := float64(d.TempC); t >= warn {
+				sev := report.Warn
+				if t >= crit {
+					sev = report.Crit
+				}
+				add(report.Finding{Key: key + ":temp", Check: "temp", Severity: sev, Sustain: 2,
+					Summary: fmt.Sprintf("Unraid %s is hot (%d °C)", d.Name, d.TempC), Evidence: fmt.Sprintf("warning at %.0f °C", warn)})
+			}
+		}
+	}
+}
+
+func linuxChecks(l *report.Linux, lim Limits, add func(report.Finding)) {
+	if l.SecurityUpdates > 0 {
+		add(report.Finding{Key: "linux:security-updates", Check: "updates", Severity: report.Warn,
+			Summary:  fmt.Sprintf("%d security updates are waiting", l.SecurityUpdates),
+			Evidence: fmt.Sprintf("%d updates in all (%s)", l.Updates, l.Distro), Fixes: []report.Fix{{Action: "update_packages"}}})
+	} else if l.Updates > 0 {
+		add(report.Finding{Key: "linux:updates", Check: "updates", Severity: report.Info,
+			Summary: fmt.Sprintf("%d updates are waiting (%s)", l.Updates, l.Distro)})
+	}
+	if l.RebootNeeded {
+		add(report.Finding{Key: "linux:reboot", Check: "reboot", Severity: report.Warn,
+			Summary: "it needs a reboot to finish updating", Evidence: l.RebootWhy, Fixes: []report.Fix{{Action: "reboot"}}})
+	}
+	if l.OOMKills > 0 {
+		add(report.Finding{Key: "linux:oom", Check: "memory", Severity: report.Warn,
+			Summary: fmt.Sprintf("the kernel killed %d programs for lack of memory in the last hour", l.OOMKills)})
+	}
+	if l.JournalErrors >= lim.JournalErrors {
+		add(report.Finding{Key: "linux:journal", Check: "logs", Severity: report.Warn,
+			Summary:  fmt.Sprintf("%d errors in the system log in the last hour", l.JournalErrors),
+			Evidence: l.LastErrors})
+	}
+}
+
+func pluginChecks(p report.Plugin, add func(report.Finding)) {
+	if p.Err != "" {
+		add(report.Finding{Key: "plugin:" + p.Name, Check: "plugin", Severity: report.Info,
+			Summary: "plugin " + p.Name + " didn't answer", Evidence: p.Err})
+		return
+	}
+	for _, f := range p.Problems {
+		switch f.Severity {
+		case report.Info, report.Warn, report.Crit:
+		default:
+			f.Severity = report.Warn
+		}
+		k := f.Key
+		if k == "" {
+			k = f.Summary
+		}
+		if len(k) > 60 {
+			k = k[:60]
+		}
+		f.Key, f.Check = "plugin:"+p.Name+":"+k, "plugin"
+		f.Sustain = min(max(f.Sustain, 1), 10)
+		f.Tags = nil
+		add(f)
+	}
 }

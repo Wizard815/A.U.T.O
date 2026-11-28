@@ -83,7 +83,7 @@ func newHub(d *db.DB) *hub.Hub {
 	days, _ := strconv.Atoi(env("AUTO_SAMPLE_DAYS", "90"))
 	pub := env("AUTO_PUBLIC_URL", "")
 	s := hub.Settings{
-		Owner: env("AUTO_OWNER", "wizard"), ReadToken: env("AUTO_READ_TOKEN", ""),
+		Owner: env("AUTO_OWNER", "wizard"), ReadToken: env("AUTO_READ_TOKEN", ""), MCPToken: env("AUTO_MCP_TOKEN", ""),
 		PublicURL: pub, LANURL: env("AUTO_LAN_URL", ""), SampleDays: days,
 		Overseer: hub.Overseer{URL: env("AUTO_OVERSEER_URL", ""), Token: env("AUTO_OVERSEER_TOKEN", ""), ReadToken: env("AUTO_OVERSEER_READ_TOKEN", "")},
 		Ntfy:     hub.Ntfy{URL: env("AUTO_NTFY_URL", ""), Token: env("AUTO_NTFY_TOKEN", "")},

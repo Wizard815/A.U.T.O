@@ -47,6 +47,7 @@ type Agent struct {
 	Snap   func(context.Context) report.Snapshot // stubbed in tests
 	Status func(Status)                          // the USB stick's screen
 
+	plugins  *plugins
 	mu       sync.Mutex
 	id       *Identity
 	last     report.Snapshot
@@ -73,6 +74,7 @@ type Status struct {
 func New(cfg *Config) *Agent {
 	a := &Agent{Cfg: cfg, HTTP: &http.Client{Timeout: 40 * time.Second}, Log: log.New(os.Stderr, "auto-agent ", log.LstdFlags), poke: make(chan struct{}, 1)}
 	a.runner = &Runner{Cfg: cfg, Last: a.Last, Bench: a.bench}
+	a.plugins = &plugins{cfg: cfg.Plugins}
 	a.Snap = func(ctx context.Context) report.Snapshot {
 		return probe.Take(ctx, probe.Options{Name: cfg.Name, Live: cfg.Live, Reach: cfg.Reach, Docker: cfg.Docker,
 			SMART: *cfg.SMART, Services: cfg.WatchServices, SkipFS: cfg.SkipFS})
@@ -239,6 +241,9 @@ func (a *Agent) bench(ctx context.Context) (string, error) {
 // Round takes a snapshot and sends it (or spools it).
 func (a *Agent) Round(ctx context.Context) (report.ReportReply, error) {
 	s := a.Snap(ctx)
+	if s.Plugins == nil {
+		s.Plugins = a.plugins.Results(ctx)
+	}
 	a.mu.Lock()
 	due := a.wantB || (a.Cfg.BenchEvery > 0 && time.Since(a.lastB) >= a.Cfg.BenchEvery)
 	a.wantB = false
@@ -467,4 +472,9 @@ func sleep(ctx context.Context, d time.Duration) {
 	case <-ctx.Done():
 	case <-time.After(d):
 	}
+}
+
+// PluginResults runs the plugins that are due (for `once` and `qr`).
+func (a *Agent) PluginResults(ctx context.Context) []report.Plugin {
+	return a.plugins.Results(ctx)
 }

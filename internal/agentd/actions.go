@@ -31,7 +31,11 @@ const (
 	VacuumJournal    = "vacuum_journal"
 	PruneImages      = "prune_images"
 	Reboot           = "reboot"
+	UpdatePackages   = "update_packages"
 )
+
+// NeverAuto are fixes that always wait for Wizard's Yes, even when ticked.
+var NeverAuto = map[string]bool{Reboot: true, UpdatePackages: true}
 
 // Looks are the read-only actions.
 var Looks = map[string]bool{Recheck: true, CollectLogs: true, RunBenchmark: true}
@@ -72,6 +76,9 @@ func (r *Runner) List() []report.Action {
 	}
 	if c.PruneImages && r.Cfg.Docker != "" {
 		out = append(out, report.Action{Name: PruneImages, Changes: true})
+	}
+	if c.UpdatePackages && runtime.GOOS == "linux" {
+		out = append(out, report.Action{Name: UpdatePackages, Changes: true})
 	}
 	if c.Reboot {
 		out = append(out, report.Action{Name: Reboot, Changes: true})
@@ -144,7 +151,11 @@ func (r *Runner) Run(ctx context.Context, j report.Job) report.Result {
 		r.last[key] = time.Now()
 		r.mu.Unlock()
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	limit := 5 * time.Minute
+	if j.Action == UpdatePackages {
+		limit = 45 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	out, err := r.run(ctx, j)
 	res.Output = redact.Line(trim(out, 16000))
@@ -192,6 +203,8 @@ func (r *Runner) run(ctx context.Context, j report.Job) (string, error) {
 		return string(b), err
 	case Reboot:
 		return reboot(ctx)
+	case UpdatePackages:
+		return updatePackages(ctx)
 	}
 	return "", fmt.Errorf("unknown action %s", j.Action)
 }

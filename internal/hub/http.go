@@ -71,6 +71,9 @@ func (h *Hub) Handler() http.Handler {
 	// Read token: DASH and Prometheus/Grafana.
 	mux.HandleFunc("GET /api/glance", h.reader(h.glance))
 	mux.HandleFunc("GET /metrics", h.reader(h.metrics))
+
+	// Hermes Studio (MCP), with AUTO_MCP_TOKEN.
+	mux.HandleFunc("POST /mcp", h.mcp)
 	return securityHeaders(mux)
 }
 
@@ -434,7 +437,7 @@ func (h *Hub) setMachine(w http.ResponseWriter, r *http.Request) {
 	var af []string
 	for _, a := range b.AutoFix {
 		// Only changing actions the machine has, and never a reboot.
-		if act, ok := findAction(m, a); ok && act.Changes && a != agentd.Reboot && !m.Live {
+		if act, ok := findAction(m, a); ok && act.Changes && !agentd.NeverAuto[a] && !m.Live {
 			af = append(af, a)
 		}
 	}
@@ -611,8 +614,9 @@ actions:
   # restart_service: [hermes-agent]
   # restart_container: [faith, argos]   # needs docker below
   # prune_images: true
+  # update_packages: true             # apt, dnf or pacman; never automatic
   # reboot: false
-# docker: /var/run/docker.sock
+# docker: /var/run/docker.sock          # or tcp://docker-proxy:2375 (a read-only socket proxy)
 # reach: [192.168.20.1:53, https://argos.local]
 `)
 	return b.String()
@@ -735,6 +739,8 @@ func (h *Hub) glance(w http.ResponseWriter, r *http.Request) {
 
 var promName = regexp.MustCompile(`[^a-zA-Z0-9_.:-]`)
 
+var metricName = regexp.MustCompile(`[^a-zA-Z0-9_]`)
+
 func (h *Hub) metrics(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	ms, _ := h.DB.Machines(ctx)
@@ -763,6 +769,36 @@ func (h *Hub) metrics(w http.ResponseWriter, r *http.Request) {
 		g(rw.name, rw.help)
 		for _, c := range cards {
 			fmt.Fprintf(&b, "%s{machine=%q} %g\n", rw.name, promName.ReplaceAllString(c.Name, "_"), rw.val(c))
+		}
+	}
+	// Unraid, distro and plugin numbers, grouped by name.
+	extra := map[string][]string{}
+	for _, m := range ms {
+		for _, x := range db.Extra(m.Snapshot) {
+			name := metricName.ReplaceAllString(x.Name, "_")
+			ls := []string{fmt.Sprintf("machine=%q", promName.ReplaceAllString(m.Name, "_"))}
+			keys := make([]string, 0, len(x.Labels))
+			for k := range x.Labels {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				if k != "machine" {
+					ls = append(ls, fmt.Sprintf("%s=%q", metricName.ReplaceAllString(k, "_"), x.Labels[k]))
+				}
+			}
+			extra[name] = append(extra[name], fmt.Sprintf("%s{%s} %g\n", name, strings.Join(ls, ","), x.Value))
+		}
+	}
+	names := make([]string, 0, len(extra))
+	for n := range extra {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		g(n, "from the agent's Unraid, distro or plugin checks")
+		for _, l := range extra[n] {
+			b.WriteString(l)
 		}
 	}
 	g("auto_decisions_30d", "problems settled in the last 30 days, by layer")

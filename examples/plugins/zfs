@@ -1,0 +1,19 @@
+#!/bin/sh
+# A.U.T.O plugin: ZFS pools (Unraid 6.12+ pools, or any Linux with ZFS).
+# Needs zpool on the machine, so on Unraid run it from a host agent, or
+# skip it there: Unraid's own pool states already reach A.U.T.O.
+# Metrics: <pool>_used_pct, <pool>_frag_pct. Problems: a pool not ONLINE,
+# or fuller than ZFS_FULL_WARN (default 85).
+command -v zpool >/dev/null 2>&1 || { echo '{"metrics":{},"problems":[]}'; exit 0; }
+zpool list -H -p -o name,capacity,fragmentation,health | awk -v warn="${ZFS_FULL_WARN:-85}" '
+BEGIN { FS = "\t" }
+{
+  name = $1; gsub(/[^A-Za-z0-9_.-]/, "_", name)
+  m = m (m ? "," : "") sprintf("\"%s_used_pct\":%d", name, $2)
+  if ($3 != "-") m = m sprintf(",\"%s_frag_pct\":%d", name, $3)
+  if ($4 != "ONLINE")
+    p = p (p ? "," : "") sprintf("{\"key\":\"%s\",\"severity\":\"crit\",\"summary\":\"ZFS pool %s is %s\",\"evidence\":\"run zpool status %s\"}", name, $1, $4, $1)
+  else if ($2 + 0 >= warn)
+    p = p (p ? "," : "") sprintf("{\"key\":\"%s-full\",\"severity\":\"warn\",\"summary\":\"ZFS pool %s is %d%% full\"}", name, $1, $2)
+}
+END { printf "{\"metrics\":{%s},\"problems\":[%s]}\n", m, p }'

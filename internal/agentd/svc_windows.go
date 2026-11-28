@@ -52,3 +52,7 @@ func reboot(ctx context.Context) (string, error) {
 	b, err := exec.CommandContext(ctx, "shutdown", "/r", "/t", "60", "/c", "A.U.T.O: reboot approved by Wizard").CombinedOutput()
 	return string(b), err
 }
+
+func updatePackages(context.Context) (string, error) {
+	return "", errors.New("updates on Windows go through Windows Update")
+}

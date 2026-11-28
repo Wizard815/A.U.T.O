@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS machines (
 CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
   created INTEGER NOT NULL, expires INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS samples (machine_id TEXT NOT NULL, ts INTEGER NOT NULL, cpu REAL, mem REAL, swap REAL, load5 REAL,
-  disk_max REAL, temp_max REAL, bench TEXT NOT NULL DEFAULT '', pushed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (machine_id, ts));
+  disk_max REAL, temp_max REAL, bench TEXT NOT NULL DEFAULT '', extra TEXT NOT NULL DEFAULT '', pushed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (machine_id, ts));
 CREATE INDEX IF NOT EXISTS samples_push ON samples(pushed, ts);
 CREATE TABLE IF NOT EXISTS findings (id INTEGER PRIMARY KEY AUTOINCREMENT, machine_id TEXT NOT NULL, key TEXT NOT NULL,
   check_ TEXT NOT NULL, severity TEXT NOT NULL, summary TEXT NOT NULL, evidence TEXT NOT NULL DEFAULT '', fixes TEXT NOT NULL DEFAULT '[]',
@@ -72,6 +72,8 @@ func Open(path string) (*DB, error) {
 	if _, err := d.Exec(schema); err != nil {
 		return nil, fmt.Errorf("setting up %s: %v", path, err)
 	}
+	// Columns added after the first release.
+	d.Exec(`ALTER TABLE samples ADD COLUMN extra TEXT NOT NULL DEFAULT ''`)
 	return &DB{d}, nil
 }
 
@@ -342,15 +344,16 @@ func (d *DB) RemoveMachine(ctx context.Context, id string) error {
 // ---- samples ----
 
 type Sample struct {
-	Machine string        `json:"machine"`
-	TS      int64         `json:"ts"`
-	CPU     float64       `json:"cpu"`
-	Mem     float64       `json:"mem"`
-	Swap    float64       `json:"swap"`
-	Load5   float64       `json:"load5"`
-	DiskMax float64       `json:"disk_max"`
-	TempMax float64       `json:"temp_max"`
-	Bench   *report.Bench `json:"bench,omitempty"`
+	Machine string          `json:"machine"`
+	TS      int64           `json:"ts"`
+	CPU     float64         `json:"cpu"`
+	Mem     float64         `json:"mem"`
+	Swap    float64         `json:"swap"`
+	Load5   float64         `json:"load5"`
+	DiskMax float64         `json:"disk_max"`
+	TempMax float64         `json:"temp_max"`
+	Bench   *report.Bench   `json:"bench,omitempty"`
+	Extra   []report.Metric `json:"extra,omitempty"`
 }
 
 func SampleOf(machineID string, s report.Snapshot) Sample {
@@ -361,6 +364,36 @@ func SampleOf(machineID string, s report.Snapshot) Sample {
 	for _, t := range s.Temps {
 		out.TempMax = max(out.TempMax, t.C)
 	}
+	out.Extra = Extra(s)
+	return out
+}
+
+// Extra is the numbers beyond the fixed ones: Unraid drives, distro
+// updates and plugins, each named for Overseer.
+func Extra(s report.Snapshot) []report.Metric {
+	var out []report.Metric
+	if u := s.Unraid; u != nil {
+		for _, d := range u.Disks {
+			if d.TempC > 0 {
+				out = append(out, report.Metric{Name: "auto_unraid_disk_temp_c", Labels: map[string]string{"disk": d.Name}, Value: float64(d.TempC)})
+			}
+			out = append(out, report.Metric{Name: "auto_unraid_disk_errors", Labels: map[string]string{"disk": d.Name}, Value: float64(d.Errors)})
+		}
+		if u.ParityRunning {
+			out = append(out, report.Metric{Name: "auto_unraid_parity_pct", Value: u.ParityPct})
+		}
+	}
+	if l := s.Linux; l != nil {
+		out = append(out, report.Metric{Name: "auto_linux_updates", Value: float64(l.Updates)},
+			report.Metric{Name: "auto_linux_security_updates", Value: float64(l.SecurityUpdates)},
+			report.Metric{Name: "auto_linux_journal_errors_1h", Value: float64(l.JournalErrors)},
+			report.Metric{Name: "auto_linux_oom_kills_1h", Value: float64(l.OOMKills)})
+	}
+	for _, p := range s.Plugins {
+		for k, v := range p.Metrics {
+			out = append(out, report.Metric{Name: "auto_plugin_" + k, Labels: map[string]string{"plugin": p.Name}, Value: v})
+		}
+	}
 	return out
 }
 
@@ -370,8 +403,13 @@ func (d *DB) AddSample(ctx context.Context, s Sample) error {
 		j, _ := json.Marshal(s.Bench)
 		b = string(j)
 	}
-	_, err := d.ExecContext(ctx, `INSERT OR IGNORE INTO samples(machine_id, ts, cpu, mem, swap, load5, disk_max, temp_max, bench) VALUES(?,?,?,?,?,?,?,?,?)`,
-		s.Machine, s.TS, s.CPU, s.Mem, s.Swap, s.Load5, s.DiskMax, s.TempMax, b)
+	x := ""
+	if len(s.Extra) > 0 {
+		j, _ := json.Marshal(s.Extra)
+		x = string(j)
+	}
+	_, err := d.ExecContext(ctx, `INSERT OR IGNORE INTO samples(machine_id, ts, cpu, mem, swap, load5, disk_max, temp_max, bench, extra) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		s.Machine, s.TS, s.CPU, s.Mem, s.Swap, s.Load5, s.DiskMax, s.TempMax, b, x)
 	return err
 }
 
@@ -383,8 +421,11 @@ func (d *DB) scanSamples(rows *sql.Rows, err error) ([]Sample, error) {
 	var out []Sample
 	for rows.Next() {
 		var s Sample
-		var b string
-		rows.Scan(&s.Machine, &s.TS, &s.CPU, &s.Mem, &s.Swap, &s.Load5, &s.DiskMax, &s.TempMax, &b)
+		var b, x string
+		rows.Scan(&s.Machine, &s.TS, &s.CPU, &s.Mem, &s.Swap, &s.Load5, &s.DiskMax, &s.TempMax, &b, &x)
+		if x != "" {
+			json.Unmarshal([]byte(x), &s.Extra)
+		}
 		if b != "" {
 			s.Bench = &report.Bench{}
 			json.Unmarshal([]byte(b), s.Bench)
@@ -394,7 +435,7 @@ func (d *DB) scanSamples(rows *sql.Rows, err error) ([]Sample, error) {
 	return out, rows.Err()
 }
 
-const sampleCols = `machine_id, ts, cpu, mem, swap, load5, disk_max, temp_max, bench`
+const sampleCols = `machine_id, ts, cpu, mem, swap, load5, disk_max, temp_max, bench, extra`
 
 func (d *DB) Samples(ctx context.Context, machine string, since int64) ([]Sample, error) {
 	return d.scanSamples(d.QueryContext(ctx, `SELECT `+sampleCols+` FROM samples WHERE machine_id=? AND ts>=? ORDER BY ts`, machine, since))
