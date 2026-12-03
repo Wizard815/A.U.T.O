@@ -22,7 +22,7 @@ This puts the agent in `/usr/local/bin`, writes `/etc/auto-agent/agent.yaml` (it
 
 This puts the agent in `C:\ProgramData\auto-agent` and runs it as SYSTEM, from a scheduled task that starts at boot.
 
-**Unraid** (its own agent): put the `agent.yaml` from the Add page in `/mnt/user/appdata/auto-agent/`, then run `docker compose up -d auto-agent auto-docker-proxy`. The container reads the host through `/host` (read only). See [Unraid](#unraid) below.
+**Unraid** (its own agent): put the `agent.yaml` from the Add page in `/mnt/user/appdata/auto-agent/`. The hub container runs it for you (`AUTO_LOCAL_AGENT` in `docker-compose.yml`) and starts it within 30 seconds; no separate agent container. It reads the host through `/host` (read only), and keeps its identity and spool in that folder. See [Unraid](#unraid) below.
 
 **Mac**: there's no launchd file yet. Run `sudo auto-agent run --config /etc/auto-agent/agent.yaml` from a LaunchDaemon of your own.
 
@@ -57,10 +57,12 @@ The looks (`recheck`, `run_benchmark`, `collect_logs`) are always on. They read 
 
 ## Unraid
 
-The agent container sees Unraid in three ways, none of them a plugin or a privileged container:
+On Unraid the agent runs inside the hub's container, as its own process: the hub starts it, starts it again if it stops, and stops it with the container. It still talks to the hub over HTTP and runs only what its `agent.yaml` lists. The old layout, a separate `auto-agent` container, is still in `docker-compose.yml` as the `agent-apart` profile; use it if you turn on `privileged` for smartctl, so the hub doesn't get the disks too. Moving from that layout: the old container kept its identity inside itself, so make a new join code once.
+
+The agent sees Unraid in three ways, none of them a plugin or a privileged container:
 
 - **The array.** It reads Unraid's own state files (`/var/local/emhttp/var.ini` and `disks.ini`) through `/host`: whether the array is started, a parity check and how far it is, errors from the last check, and each disk's status, temperature and read/write errors. A disabled or missing disk is critical and tagged backup-now. Drive temperatures warn at 50 °C and are critical at 55 °C (`limits: {drive_temp_warn, drive_temp_crit}`); cache pools use the general limit, since they're usually NVMe.
-- **Docker, through a proxy.** `docker-compose.yml` runs `auto-docker-proxy` (tecnativa/docker-socket-proxy) next to the agent. It holds the socket read only and lets through listing containers, reading their logs and restarting them, nothing else: no new containers, no exec, no deleting, no images. The agent reaches it at `tcp://auto-docker-proxy:2375` on a network only the two share. It still restarts only the containers listed in `agent.yaml`. `prune_images` needs `IMAGES: 1` and `POST: 1` on the proxy, which opens much more, so it's off. Don't mount the raw socket into the agent.
+- **Docker, through a proxy.** `docker-compose.yml` runs `auto-docker-proxy` (tecnativa/docker-socket-proxy) next to A.U.T.O, as the one other container. It holds the socket read only and lets through listing containers, reading their logs and restarting them, nothing else: no new containers, no exec, no deleting, no images. The agent reaches it at `tcp://auto-docker-proxy:2375` on a network only A.U.T.O shares. It still restarts only the containers listed in `agent.yaml`. `prune_images` needs `IMAGES: 1` and `POST: 1` on the proxy, which opens much more, so it's off. Don't mount the raw socket into the agent.
 - **Plugins** for anything else, like the MI50s: see [plugins.md](plugins.md).
 
 The Unraid Management Agent plugin (which Hermes Studio already uses) isn't needed. A native Unraid `.plg` for the agent could come later, but the container already sees everything above.

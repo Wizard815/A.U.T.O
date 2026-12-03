@@ -86,6 +86,12 @@ func Load(path string) (*Config, error) {
 		// The Unraid compose file points the agent at its socket proxy this way.
 		c.Docker = os.Getenv("AUTO_AGENT_DOCKER")
 	}
+	if c.State == "" {
+		// In a container the default state folder is thrown away with the
+		// container, and the agent's identity with it. The Unraid compose
+		// file points it at the mounted folder instead.
+		c.State = os.Getenv("AUTO_AGENT_STATE")
+	}
 	c.fill()
 	return c, nil
 }

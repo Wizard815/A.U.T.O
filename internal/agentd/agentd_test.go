@@ -103,3 +103,20 @@ func TestAgent_SpoolsWhenNoHub(t *testing.T) {
 		t.Fatal("no latest.json")
 	}
 }
+
+func TestAgent_StateFromEnvInContainer(t *testing.T) {
+	t.Setenv("AUTO_AGENT_STATE", "/agent")
+	c, err := Load(filepath.Join(t.TempDir(), "missing.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.State != "/agent" {
+		t.Fatalf("state = %q, want the mounted folder from AUTO_AGENT_STATE", c.State)
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "agent.yaml")
+	os.WriteFile(p, []byte("state: /elsewhere\n"), 0o600)
+	if c, _ := Load(p); c.State != "/elsewhere" {
+		t.Fatalf("state = %q, agent.yaml's state: should win", c.State)
+	}
+}

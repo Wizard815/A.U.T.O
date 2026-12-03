@@ -44,7 +44,7 @@ The board shows what share each layer settled, so you can see whether 95% holds.
 1. `mkdir -p /mnt/user/appdata/auto/data /mnt/user/appdata/auto-agent`. Copy `.env.example` to `.env` and fill it in (`AUTO_FIRST_PASSWORD`, `AUTO_LAN_URL`, `AUTO_PUBLIC_URL`, `AUTO_ARGOS_URL`, the Overseer token, `AUTO_READ_TOKEN`).
 2. In Argos, make the model names `auto-decide`, `auto-chat` and `auto-fallback` (see [docs/models.md](docs/models.md)).
 3. `docker compose up -d --build auto`, then open `http://<unraid>:8140` and sign in as `wizard`.
-4. Add machines from **Add a machine**. It gives you a one-time code and a one-line install for Linux or Mac (`curl … | sudo sh`) and for Windows (PowerShell), plus an `agent.yaml` for the Unraid box's own agent container (`docker compose up -d auto-agent`). See [docs/agents.md](docs/agents.md).
+4. Add machines from **Add a machine**. It gives you a one-time code and a one-line install for Linux or Mac (`curl … | sudo sh`) and for Windows (PowerShell), plus an `agent.yaml` for the Unraid box's own agent: drop it in `/mnt/user/appdata/auto-agent/` and the hub container runs it. See [docs/agents.md](docs/agents.md).
 
 ![Add a machine: the code and the install lines](docs/images/add.png)
 

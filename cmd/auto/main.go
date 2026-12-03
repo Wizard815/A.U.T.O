@@ -3,6 +3,10 @@
 //	auto serve            run the hub (the container's default)
 //	auto passwd           set Wizard's password (reads it from stdin)
 //	auto code [stick]     make a join code (or a USB stick key) and print it
+//
+// With AUTO_LOCAL_AGENT=<agent.yaml>, serve also runs this machine's own agent
+// (/auto-agent) as a child process, so Unraid needs only one A.U.T.O container
+// (plus the Docker socket proxy).
 package main
 
 import (
@@ -124,6 +128,11 @@ func serve(h *hub.Hub) {
 		log.Printf("AUTO_ARGOS_URL isn't set: problems go straight to the page, no models")
 	}
 	h.Start(ctx)
+	if cfg := env("AUTO_LOCAL_AGENT", ""); cfg != "" {
+		// The Unraid box's own agent, in this container (docker-compose.yml).
+		a := &localAgent{Bin: env("AUTO_LOCAL_AGENT_BIN", "/auto-agent"), Config: cfg, Pause: 30 * time.Second, Log: log.Default()}
+		go a.run(ctx)
+	}
 	addr := env("AUTO_ADDR", ":8140")
 	srv := &http.Server{Addr: addr, Handler: h.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {

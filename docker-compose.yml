@@ -1,6 +1,17 @@
-# A.U.T.O on Unraid: the hub, plus an agent for the Unraid box itself.
-# The hub is on ai_net to reach Argos and Overseer. The agent only dials
-# out to the hub; it listens on nothing.
+# A.U.T.O on Unraid: one container for the hub and the Unraid box's own
+# agent, plus the cut-down Docker socket proxy.
+#
+# The hub runs the agent as its own process inside the same container
+# (AUTO_LOCAL_AGENT). The agent keeps its own fix list (agent.yaml) and talks
+# to the hub over HTTP like any other machine; it listens on nothing.
+#
+# The proxy stays a separate container on purpose: it holds the Docker socket
+# and lets through only list, logs and restart, so nothing in A.U.T.O ever
+# holds the raw socket.
+#
+# The old two-container layout (a separate auto-agent container) is still here
+# as a profile: `docker compose --profile agent-apart up -d`, and remove
+# AUTO_LOCAL_AGENT below so the agent doesn't run twice.
 services:
   auto:
     image: auto:latest
@@ -9,17 +20,12 @@ services:
     restart: unless-stopped
     ports: ["8140:8140"]
     env_file: .env
-    volumes:
-      - /mnt/user/appdata/auto/data:/data
-    networks: [ai_net]
-
-  auto-agent:
-    image: auto:latest
-    container_name: auto-agent
-    entrypoint: ["/auto-agent"]
-    command: ["run", "--config", "/config/agent.yaml"]
-    restart: unless-stopped
     environment:
+      # The Unraid box's own agent. Put the agent.yaml from Add a machine in
+      # /mnt/user/appdata/auto-agent/ (hubs: [http://127.0.0.1:8140] works);
+      # until it's there the hub just waits for it.
+      AUTO_LOCAL_AGENT: /agent/agent.yaml
+      AUTO_AGENT_STATE: /agent                       # identity and spool survive a rebuild
       # Read the host's numbers, not the container's.
       HOST_ROOT: /host
       HOST_PROC: /host/proc
@@ -28,14 +34,38 @@ services:
       # Docker through the proxy below, never the raw socket.
       AUTO_AGENT_DOCKER: tcp://auto-docker-proxy:2375
     volumes:
-      - /mnt/user/appdata/auto-agent:/config          # agent.yaml, identity, spool, plugins.d
+      - /mnt/user/appdata/auto/data:/data
+      - /mnt/user/appdata/auto-agent:/agent          # agent.yaml, identity, spool, plugins.d
       # Also gives the agent Unraid's own view of the array
       # (/var/local/emhttp/var.ini and disks.ini).
       - /:/host:ro,rslave
     # For drive health (smartctl) the agent needs the disks. Unraid already
     # watches SMART itself (and A.U.T.O reads that from disks.ini); turn this
-    # on to have A.U.T.O run smartctl too.
+    # on to have A.U.T.O run smartctl too. It applies to the hub as well, so
+    # rather run the agent apart (profile below) if you want it.
     # privileged: true
+    networks: [ai_net, auto_docker]
+    depends_on: [auto-docker-proxy]
+
+  # The old layout: the agent in its own container. Only with
+  # --profile agent-apart, and only without AUTO_LOCAL_AGENT above.
+  auto-agent:
+    image: auto:latest
+    container_name: auto-agent
+    profiles: [agent-apart]
+    entrypoint: ["/auto-agent"]
+    command: ["run", "--config", "/config/agent.yaml"]
+    restart: unless-stopped
+    environment:
+      AUTO_AGENT_STATE: /config
+      HOST_ROOT: /host
+      HOST_PROC: /host/proc
+      HOST_SYS: /host/sys
+      HOST_ETC: /host/etc
+      AUTO_AGENT_DOCKER: tcp://auto-docker-proxy:2375
+    volumes:
+      - /mnt/user/appdata/auto-agent:/config
+      - /:/host:ro,rslave
     networks: [ai_net, auto_docker]
     depends_on: [auto, auto-docker-proxy]
 
@@ -62,6 +92,6 @@ services:
 networks:
   ai_net:
     external: true
-  # Only the agent can reach the proxy.
+  # Only A.U.T.O can reach the proxy.
   auto_docker:
     internal: true

@@ -193,7 +193,7 @@ function add() {
   $('#mk').onclick = async () => { const r = await post('/api/codes', {kind:'once', label:$('#cl').value}); $('#out1').innerHTML = `<p>Code: <b><code>${esc(r.code)}</code></b> (shown once)</p>
     <label>Linux or Mac (as root)</label><pre>curl -fsSL ${esc(hub)}/install.sh | sudo sh -s -- ${esc(r.code)}</pre>
     <label>Windows (PowerShell as admin)</label><pre>&amp; ([scriptblock]::Create((irm ${esc(hub)}/install.ps1))) ${esc(r.code)}</pre>
-    <label>Unraid or any Docker host: put this agent.yaml in /mnt/user/appdata/auto-agent/ and start the agent container (docs/agents.md)</label><pre>${esc(r.agent_yaml)}</pre>`; await refresh(false); };
+    <label>Unraid: put this agent.yaml in /mnt/user/appdata/auto-agent/ and the hub runs it within 30 seconds (docs/agents.md)</label><pre>${esc(r.agent_yaml)}</pre>`; await refresh(false); };
   $('#mks').onclick = async () => { const r = await post('/api/codes', {kind:'stick'}); $('#out2').innerHTML = `<p>Stick key: <b><code>${esc(r.code)}</code></b></p><label>Save this as <code>auto/agent.yaml</code> on the stick's AUTO-DATA partition (or pass it to scripts/build-iso.sh)</label><pre>${esc(r.agent_yaml)}</pre>`; await refresh(false); };
   $('#ob').onclick = async () => { try { const r = await post('/api/offline', {text:$('#ot').value}); $('#oe').textContent = ''; say('Added the report from ' + r.added.join(', ')); $('#ot').value = ''; await refresh(); } catch(e) { $('#oe').textContent = e.message; } };
   document.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => { await api('/api/codes/'+b.dataset.rv, {method:'DELETE'}); await refresh(); });
