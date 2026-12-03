@@ -65,8 +65,18 @@ dialog::backdrop{background:#000a}
 .db{padding:16px}
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:500}
 svg.spark{width:100%;height:56px;display:block}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}.two>*{min-width:0}
 @media (max-width:700px){.two{grid-template-columns:1fr}header .chip{display:none}h1{font-size:16px}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.tile{display:flex;flex-direction:column;gap:2px;text-decoration:none}
+.tile .big{font-size:30px;font-weight:650;line-height:1.1;font-variant-numeric:tabular-nums}
+.tile .lbl{font-size:13px;color:var(--dim)}
+.big.ok{color:var(--ok)}.big.warn{color:var(--warn)}.big.crit{color:var(--crit)}
+.ovh{display:flex;align-items:center;gap:8px;margin:0 0 10px}.ovh h2{font-size:16px;margin:0;flex:1}
+.more{background:none;border:1px solid var(--line);border-radius:8px;color:var(--info);cursor:pointer;padding:6px 10px;min-height:44px;font-size:13px}
+.line{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);min-height:44px}.line:last-child{border-bottom:0}
+button.line{background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;cursor:pointer}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 </head>
@@ -81,8 +91,7 @@ const ago = t => { if(!t) return 'never'; const s = Math.max(0, Date.now()/1000 
 const when = t => new Date(t*1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
 const layerName = {rule:'a rule', memory:'memory of last time', decide:'the decision model', chat:'the chat model', wizard:'Wizard', hermes:'Hermes Studio'};
 const stateName = {up:'Up', late:'Late', down:'Down', new:'Waiting for first report', gone:'Stick unplugged'};
-let view = 'board', data = null, timer = null;
-try { view = localStorage.getItem('auto-view') || 'board'; } catch(e) {}
+let view = 'home', data = null, timer = null;
 
 async function api(path, opts={}) {
   const r = await fetch(path, {...opts, headers:{'Content-Type':'application/json','X-Auto':'1',...(opts.headers||{})}, credentials:'same-origin'});
@@ -106,7 +115,7 @@ function showLogin(msg='') {
 function shell() {
   const st = data.stats, wait = data.proposals?.length || 0, probs = data.findings?.length || 0, inc = data.incidents?.length || 0;
   const calm = !data.findings?.some(f => f.severity === 'crit');
-  const tabs = [['board','Machines'],['problems','Problems', probs],['fixes','Fixes waiting', wait],['feed','Feed'],['add','Add a machine']];
+  const tabs = [['home','Overview'],['board','Machines'],['problems','Problems', probs],['fixes','Fixes waiting', wait],['feed','Feed'],['add','Add a machine']];
   $('#app').innerHTML = `<header><div class="eye ${calm?'calm':''}" aria-hidden="true"></div><div class="grow"><h1>A.U.T.O</h1><div class="sub">Autonomous Upkeep &amp; Troubleshooting Officer</div></div>
    <span class="chip" title="Problems settled in 30 days without the chat model">${st.total ? Math.round(st.without_chat_pct)+'% settled without the chat model' : 'No problems decided yet'}</span>
    <span class="chip">${data.overseer ? 'Overseer: on' : 'Overseer: off'}</span>
@@ -119,9 +128,54 @@ function shell() {
     try { const r = await api('/api/model-calls', {method:'PUT', body: JSON.stringify({on: data.model_calls===false})}); data.model_calls = r.on; shell(); say(r.on ? 'Model calls are on.' : 'Model calls are off. Problems the models would look at come to you.'); }
     catch (e) { say(e.message); }
   };
-  document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.v; try{localStorage.setItem('auto-view', view)}catch(e){}; shell(); });
-  ({board, problems, fixes, feed, add})[view]?.();
-  if (inc && view === 'problems') {}
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.v));
+  ({home, board, problems, fixes, feed, add})[view]?.();
+}
+
+function go(v) { view = v; shell(); window.scrollTo(0, 0); $(`nav [data-v="${v}"]`)?.focus(); }
+
+const sevRank = {crit:3, warn:2, info:1};
+const stateRank = {down:4, late:3, gone:2, new:1, up:0};
+const kindName = {finding:'Problem', decision:'Decided', fix:'Fix', incident:'Looked into', joined:'Joined', offline:'Offline report', back:'Back', note:'Note', diagnosis:'Diagnosis', notice:'Notice'};
+
+function home() {
+  const ms = data.machines || [], fs = data.findings || [], ps = data.proposals || [], inc = data.incidents || [], es = data.events || [];
+  const up = ms.filter(m => m.state === 'up').length, off = ms.filter(m => m.state === 'down' || m.state === 'late').length;
+  const crit = fs.filter(f => f.severity === 'crit').length, mcOn = data.model_calls !== false, st = data.stats;
+  const tile = (v, n, cls, lbl, sub) => `<button class="card tile" data-go="${v}"><span class="big ${cls}">${n}</span><span class="lbl">${lbl}</span>${sub?`<span class="muted">${sub}</span>`:''}</button>`;
+  const watch = [...ms].sort((a, b) => (stateRank[b.state]||0) - (stateRank[a.state]||0) || (sevRank[b.worst]||0) - (sevRank[a.worst]||0) || a.name.localeCompare(b.name));
+  const head = (t, v, more) => `<div class="ovh"><h2>${t}</h2>${v?`<button class="more" data-go="${v}">${more}</button>`:''}</div>`;
+  const needs = [
+    ...inc.slice(0, 3).map(i => `<button class="line" data-i="${i.id}"><span class="sev sev-info">talk</span><span class="grow ell">${esc(i.title)}</span><span class="muted">${ago(i.created)}</span></button>`),
+    ...ps.slice(0, 3).map(p => `<button class="line" data-go="fixes"><span class="sev sev-warn">fix</span><span class="grow ell"><b>${esc(p.machine_name)}</b> <code>${esc(p.action)}${p.target?' '+esc(p.target):''}</code> waits for your Yes</span><span class="muted">${ago(p.created)}</span></button>`),
+    ...fs.slice(0, 5).map(f => `<button class="line" data-go="problems"><span class="sev sev-${f.severity}">${f.severity}</span><span class="grow ell"><b>${esc(f.machine_name)}</b> ${esc(f.summary)}</span><span class="muted">${ago(f.first_seen)}</span></button>`)];
+  $('#main').innerHTML = `<div class="tiles">
+    ${tile('board', ms.length ? `${up}<span class="muted" style="font-size:18px"> / ${ms.length}</span>` : '0', ms.length && up === ms.length ? 'ok' : off ? 'crit' : '', 'Machines online', ms.length ? (off ? `${off} down or late` : 'All reporting') : 'None joined yet')}
+    ${tile('problems', fs.length, crit ? 'crit' : fs.length ? 'warn' : 'ok', 'Open problems', crit ? `${crit} critical` : fs.length ? 'None critical' : 'All clear')}
+    ${tile('problems', inc.length, inc.length ? 'warn' : '', 'Being looked into', inc.length ? 'Open conversations' : 'Nothing open')}
+    ${tile('fixes', ps.length, ps.length ? 'warn' : '', 'Fixes waiting', ps.length ? 'Need your Yes' : 'Nothing to approve')}
+    <div class="card tile"><span class="big ${mcOn?'ok':'crit'}">${mcOn?'On':'Off'}</span><span class="lbl">Model calls</span><span class="muted">${mcOn?'Decision and chat models can run':'Rules and memory only; the rest comes to you'}</span><button class="btn" id="mc2" style="margin-top:8px">${mcOn?'Turn off':'Turn on'}</button></div>
+    ${tile('board', st.total ? Math.round(st.without_chat_pct) + '%' : '–', '', 'Settled without the chat model', st.total ? `${st.total} problems in 30 days` : 'Nothing decided yet')}
+  </div>
+  <div class="two">
+    <div class="card">${head('Needs you', needs.length ? 'problems' : '', 'All problems')}
+      ${needs.length ? needs.join('') : '<p class="muted">Nothing needs you. Every machine is fine.</p>'}</div>
+    <div class="card">${head('Machines', 'board', 'All machines')}
+      ${watch.length ? watch.slice(0, 8).map(m => `<button class="line" data-m="${esc(m.id)}"><span class="state s-${m.state}">${stateName[m.state]}</span><span class="grow ell"><b>${esc(m.name)}</b> <span class="muted">${esc(m.platform||'')}</span></span>${m.worst?`<span class="sev sev-${m.worst}">${m.problems} ${m.problems===1?'problem':'problems'}</span>`:''}<span class="muted">${ago(m.last_seen)}</span></button>`).join('')
+        + (watch.length > 8 ? `<p class="muted">and ${watch.length - 8} more</p>` : '')
+        : '<p class="muted">No machines yet.</p><button class="btn yes" data-go="add">Add a machine</button>'}</div>
+    <div class="card">${head('Recent activity', 'feed', 'Whole feed')}
+      ${es.length ? es.slice(0, 6).map(e => `<div class="line"><span class="muted" style="white-space:nowrap">${ago(e.ts)}</span><span class="chip" style="padding:1px 8px">${esc(kindName[e.kind]||e.kind)}</span><span class="grow ell" title="${esc(e.text)}">${esc(e.text)}</span></div>`).join('') : '<p class="muted">Nothing has happened yet.</p>'}</div>
+    <div class="card">${head('Hub', 'add', 'Add a machine')}
+      <div class="line"><span class="grow">Overseer</span><span class="${data.overseer?'state s-up':'state s-new'}">${data.overseer?'Sending':'Off'}</span></div>
+      <div class="line"><span class="grow">Join codes and stick keys open</span><b>${(data.codes||[]).length}</b></div>
+      <div class="line"><span class="grow">Offline reports</span><b>${(data.offline||[]).length}</b></div>
+      <div class="line"><span class="grow">Hub address</span><span class="muted ell">${esc(data.lan_url || location.origin)}</span></div></div>
+  </div>`;
+  document.querySelectorAll('#main [data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+  document.querySelectorAll('#main [data-m]').forEach(b => b.onclick = () => openMachine(b.dataset.m));
+  document.querySelectorAll('#main [data-i]').forEach(b => b.onclick = () => openIncident(+b.dataset.i));
+  $('#mc2').onclick = () => $('#mc').click();
 }
 
 function pctBar(v, warn=85, crit=95) { const c = v>=crit?'c':v>=warn?'w':''; return `<div class="bar"><i class="${c}" style="width:${Math.min(100,v||0)}%"></i></div>`; }

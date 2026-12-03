@@ -460,3 +460,19 @@ func TestHub_PageNeedsLoginAndHeader(t *testing.T) {
 		t.Fatalf("agent route: %d", c)
 	}
 }
+
+func TestHub_PageOpensOnOverview(t *testing.T) {
+	r := newRig(t)
+	resp, err := http.Get(r.srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	page := string(b)
+	for _, want := range []string{"let view = 'home'", "['home','Overview']", "function home()"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("page is missing %q", want)
+		}
+	}
+}
