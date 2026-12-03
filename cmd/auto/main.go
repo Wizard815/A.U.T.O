@@ -46,6 +46,12 @@ func main() {
 	ctx := context.Background()
 	switch cmd {
 	case "serve":
+		if err := h.LoadModelCalls(ctx, strings.EqualFold(env("AUTO_MODEL_CALLS", ""), "off")); err != nil {
+			log.Fatal(err)
+		}
+		if !h.ModelCallsOn() {
+			log.Print("model calls are switched off (Model calls switch on the page)")
+		}
 		serve(h)
 	case "passwd":
 		fmt.Fprint(os.Stderr, "New password for "+h.Set.Owner+" (12 characters or more): ")
@@ -72,7 +78,7 @@ func main() {
 
 func newHub(d *db.DB) *hub.Hub {
 	b := &brain.Brain{
-		Models:   &brain.Models{URL: env("AUTO_ARGOS_URL", ""), APIKey: env("AUTO_ARGOS_KEY", ""), Timeout: 3 * time.Minute},
+		Models:   &brain.Models{URL: env("AUTO_ARGOS_URL", ""), APIKey: env("AUTO_ARGOS_KEY", ""), Timeout: 3 * time.Minute, Switch: &brain.Switch{}},
 		Decide:   env("AUTO_DECIDE_MODEL", "auto-decide"),
 		Chat:     env("AUTO_CHAT_MODEL", "auto-chat"),
 		Fallback: env("AUTO_FALLBACK_MODEL", "auto-fallback"),

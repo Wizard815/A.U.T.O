@@ -56,6 +56,8 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("POST /api/login", h.login)
 	mux.HandleFunc("POST /api/logout", h.owner(h.logout))
 	mux.HandleFunc("GET /api/overview", h.owner(h.overview))
+	mux.HandleFunc("GET /api/model-calls", h.owner(h.modelCallsGet))
+	mux.HandleFunc("PUT /api/model-calls", h.owner(h.modelCallsPut))
 	mux.HandleFunc("GET /api/machines/{id}", h.owner(h.machine))
 	mux.HandleFunc("PUT /api/machines/{id}", h.owner(h.setMachine))
 	mux.HandleFunc("DELETE /api/machines/{id}", h.owner(h.removeMachine))
@@ -402,7 +404,7 @@ func (h *Hub) overview(w http.ResponseWriter, r *http.Request) {
 	offs, _ := h.DB.Offlines(ctx, 20)
 	writeJSON(w, 200, map[string]any{"owner": h.Set.Owner, "machines": cards, "findings": fs, "proposals": ps, "incidents": incs,
 		"events": evs, "codes": codes, "offline": offs, "stats": h.stats(ctx), "lan_url": h.Set.LANURL, "public_url": h.Set.PublicURL,
-		"overseer": h.Set.Overseer.on(), "now": time.Now().Unix()})
+		"overseer": h.Set.Overseer.on(), "model_calls": h.ModelCallsOn(), "now": time.Now().Unix()})
 }
 
 func (h *Hub) machine(w http.ResponseWriter, r *http.Request) {

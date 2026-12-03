@@ -40,7 +40,7 @@ func newRig(t *testing.T) *rig {
 	ov := &fakes.Overseer{}
 	os := httptest.NewServer(ov)
 	t.Cleanup(func() { as.Close(); os.Close() })
-	b := &brain.Brain{Models: &brain.Models{URL: as.URL + "/v1"}, Decide: "auto-decide", Chat: "auto-chat", Fallback: "auto-fallback"}
+	b := &brain.Brain{Models: &brain.Models{URL: as.URL + "/v1", Switch: &brain.Switch{}}, Decide: "auto-decide", Chat: "auto-chat", Fallback: "auto-fallback"}
 	h := New(d, b, Settings{ReadToken: "read-token", MCPToken: "mcp-token", Overseer: Overseer{URL: os.URL, Token: "ingest-token"}}, log.New(io.Discard, "", 0))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -271,6 +271,78 @@ func TestHub_InfoAndModelDownSkipTheModels(t *testing.T) {
 				t.Fatalf("model down should escalate: %+v", f)
 			}
 		}
+	}
+}
+
+// login signs Wizard in and returns a caller for the owner API.
+func (r *rig) login() func(method, path string, body any) (int, map[string]any) {
+	r.t.Helper()
+	b, _ := json.Marshal(map[string]string{"name": "wizard", "password": "correct horse battery"})
+	req, _ := http.NewRequest("POST", r.srv.URL+"/api/login", bytes.NewReader(b))
+	req.Header.Set("X-Auto", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != 200 {
+		r.t.Fatalf("login: %v %v", resp, err)
+	}
+	resp.Body.Close()
+	ck := resp.Cookies()
+	return func(method, path string, body any) (int, map[string]any) {
+		var rd io.Reader
+		if body != nil {
+			raw, _ := json.Marshal(body)
+			rd = bytes.NewReader(raw)
+		}
+		req, _ := http.NewRequest(method, r.srv.URL+path, rd)
+		req.Header.Set("X-Auto", "1")
+		for _, c := range ck {
+			req.AddCookie(c)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+}
+
+func TestHub_ModelCallsSwitchStopsEveryModelCall(t *testing.T) {
+	r := newRig(t)
+	c := r.login()
+	if code, _ := c("GET", "/api/model-calls", nil); code != 200 {
+		t.Fatalf("get: %d", code)
+	}
+	if code, _ := c("PUT", "/api/model-calls", map[string]bool{"on": false}); code != 200 {
+		t.Fatalf("switch off: %d", code)
+	}
+	a := r.agent("once", &agentd.Config{}, func() report.Snapshot {
+		s := base("pc")
+		s.Disks[0].UsedPct = 92
+		return s
+	})
+	a.Round(r.ctx)
+	m := r.machineOf(a)
+	r.wait("decided", func() bool {
+		fs, _ := r.h.DB.OpenFindings(r.ctx, m.ID)
+		return len(fs) == 1 && fs[0].Layer != ""
+	})
+	fs, _ := r.h.DB.OpenFindings(r.ctx, m.ID)
+	if fs[0].Verdict != brain.Escalate || !strings.Contains(fs[0].Reason, "switched off") {
+		t.Fatalf("off should hand it to Wizard: %+v", fs[0])
+	}
+	time.Sleep(50 * time.Millisecond) // the chat model would start here
+	if n := r.argos.Count("auto-decide") + r.argos.Count("auto-chat") + r.argos.Count("auto-fallback"); n != 0 {
+		t.Fatalf("no model may be called while off: %d calls", n)
+	}
+	// Saved: a fresh load from the database keeps it off.
+	r.h.Brain.Models.Switch.Set(true)
+	if err := r.h.LoadModelCalls(r.ctx, false); err != nil || r.h.ModelCallsOn() {
+		t.Fatalf("the switch should be saved off: %v", err)
+	}
+	if code, b := c("GET", "/api/model-calls", nil); code != 200 || b["on"] != false {
+		t.Fatalf("get: %d %v", code, b)
 	}
 }
 

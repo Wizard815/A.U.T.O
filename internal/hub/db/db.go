@@ -22,6 +22,7 @@ var ErrNotFound = errors.New("not found")
 type DB struct{ *sql.DB }
 
 const schema = `
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users (name TEXT PRIMARY KEY, hash TEXT NOT NULL, failed INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, name TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS machines (
@@ -471,4 +472,19 @@ func (d *DB) Prune(ctx context.Context, days int) {
 	cut := time.Now().AddDate(0, 0, -days).Unix()
 	d.ExecContext(ctx, `DELETE FROM samples WHERE ts < ? AND (pushed=1 OR ts < ?)`, cut, cut-30*86400)
 	d.ExecContext(ctx, `DELETE FROM events WHERE ts < ? AND (pushed=1 OR ts < ?)`, cut, cut-30*86400)
+}
+
+// Setting reads one saved setting; ok is false when it was never saved.
+func (d *DB) Setting(ctx context.Context, key string) (value string, ok bool, err error) {
+	err = d.QueryRowContext(ctx, `SELECT value FROM settings WHERE key=?`, key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return value, err == nil, err
+}
+
+// SetSetting saves one setting.
+func (d *DB) SetSetting(ctx context.Context, key, value string) error {
+	_, err := d.ExecContext(ctx, `INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
+	return err
 }

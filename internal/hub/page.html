@@ -18,6 +18,8 @@ header{display:flex;align-items:center;gap:14px;padding:12px 16px;border-bottom:
 h1{font-size:18px;margin:0;letter-spacing:.18em}
 .sub{color:var(--dim);font-size:12px;letter-spacing:.02em}
 .grow{flex:1}
+.mc{min-height:44px;border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer;background:none;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.mc[aria-checked=false]{color:var(--crit);border-color:var(--crit)}
 .chip{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--dim);white-space:nowrap}
 nav{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line);overflow-x:auto}
 nav button{background:none;border:1px solid transparent;border-radius:8px;padding:8px 12px;min-height:44px;cursor:pointer;color:var(--dim);white-space:nowrap}
@@ -108,10 +110,15 @@ function shell() {
   $('#app').innerHTML = `<header><div class="eye ${calm?'calm':''}" aria-hidden="true"></div><div class="grow"><h1>A.U.T.O</h1><div class="sub">Autonomous Upkeep &amp; Troubleshooting Officer</div></div>
    <span class="chip" title="Problems settled in 30 days without the chat model">${st.total ? Math.round(st.without_chat_pct)+'% settled without the chat model' : 'No problems decided yet'}</span>
    <span class="chip">${data.overseer ? 'Overseer: on' : 'Overseer: off'}</span>
+   <button class="mc" id="mc" role="switch" aria-checked="${data.model_calls!==false}" title="Off stops every model call (decision and chat models). Rules, memory and fixes keep working, and it stays off after a restart.">Model calls: ${data.model_calls===false?'off':'on'}</button>
    <button class="btn" id="out">Sign out</button></header>
    <nav aria-label="Sections">${tabs.map(([k,t,n]) => `<button data-v="${k}" ${view===k?'aria-current="page"':''}>${t}${n?`<span class="badge" aria-label="${n} waiting">${n}</span>`:''}</button>`).join('')}</nav>
    <main id="main"></main>`;
   $('#out').onclick = async () => { await post('/api/logout'); showLogin(); };
+  $('#mc').onclick = async () => {
+    try { const r = await api('/api/model-calls', {method:'PUT', body: JSON.stringify({on: data.model_calls===false})}); data.model_calls = r.on; shell(); say(r.on ? 'Model calls are on.' : 'Model calls are off. Problems the models would look at come to you.'); }
+    catch (e) { say(e.message); }
+  };
   document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.v; try{localStorage.setItem('auto-view', view)}catch(e){}; shell(); });
   ({board, problems, fixes, feed, add})[view]?.();
   if (inc && view === 'problems') {}

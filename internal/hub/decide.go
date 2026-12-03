@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -89,7 +90,9 @@ func (h *Hub) decide(ctx context.Context, id int64) {
 				c.LastTime = last.Verdict + " (" + last.Reason + ")"
 			}
 			dd, err := h.Brain.Triage(ctx, c)
-			if err != nil {
+			if errors.Is(err, brain.ErrModelsOff) {
+				layer, d = LayerRule, brain.Decision{Verdict: brain.Escalate, Reason: "Model calls are switched off, so this one is yours."}
+			} else if err != nil {
 				layer, d = LayerRule, brain.Decision{Verdict: brain.Escalate, Reason: "The decision model isn't answering (" + trim(err.Error(), 160) + ")."}
 			} else {
 				layer, d, model = LayerDecide, dd, dd.Model
@@ -176,6 +179,10 @@ func (h *Hub) openIncident(ctx context.Context, m *db.Machine, f *db.Finding, wh
 
 // investigate has the chat model take a turn on an incident.
 func (h *Hub) investigate(ctx context.Context, id int64) {
+	if !h.ModelCallsOn() {
+		h.DB.AddMessage(ctx, id, "note", "Model calls are switched off, so A.U.T.O didn't look into this. Turn them on to let it.", "")
+		return
+	}
 	h.mu.Lock()
 	if h.busy[id] {
 		h.mu.Unlock()

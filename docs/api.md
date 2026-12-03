@@ -12,7 +12,7 @@
 
 ## Wizard (session cookie; changes need the `X-Auto: 1` header)
 
-`POST /api/login`, `POST /api/logout`, `GET /api/overview`, `GET|PUT|DELETE /api/machines/{id}`, `POST /api/machines/{id}/run {action, target}`, `POST /api/proposals/{id}/yes|no`, `GET /api/incidents/{id}`, `POST /api/incidents/{id}/say {text}`, `POST /api/incidents/{id}/close`, `POST /api/codes {kind: once|stick, label}`, `DELETE /api/codes/{id}`, `POST /api/offline {text}`.
+`POST /api/login`, `POST /api/logout`, `GET /api/overview`, `GET|PUT /api/model-calls {on}`, `GET|PUT|DELETE /api/machines/{id}`, `POST /api/machines/{id}/run {action, target}`, `POST /api/proposals/{id}/yes|no`, `GET /api/incidents/{id}`, `POST /api/incidents/{id}/say {text}`, `POST /api/incidents/{id}/close`, `POST /api/codes {kind: once|stick, label}`, `DELETE /api/codes/{id}`, `POST /api/offline {text}`.
 
 ## Read token (`AUTO_READ_TOKEN`)
 
