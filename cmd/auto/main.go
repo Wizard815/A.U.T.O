@@ -3,6 +3,7 @@
 //	auto serve            run the hub (the container's default)
 //	auto passwd           set Wizard's password (reads it from stdin)
 //	auto code [stick]     make a join code (or a USB stick key) and print it
+//	auto dockergate       the cut-down Docker socket (the image runs it as root)
 //
 // With AUTO_LOCAL_AGENT=<agent.yaml>, serve also runs this machine's own agent
 // (/auto-agent) as a child process, so Unraid needs only one A.U.T.O container
@@ -14,6 +15,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -23,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/wizard815/auto/internal/dockergate"
 	"github.com/wizard815/auto/internal/hub"
 	"github.com/wizard815/auto/internal/hub/brain"
 	"github.com/wizard815/auto/internal/hub/db"
@@ -40,6 +43,15 @@ func main() {
 	cmd := "serve"
 	if len(os.Args) > 1 {
 		cmd = os.Args[1]
+	}
+	if cmd == "dockergate" {
+		// The image's entrypoint runs this as root, next to the hub and agent.
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := dockergate.Serve(ctx, env("AUTO_GATE_ADDR", "127.0.0.1:2375"), env("AUTO_GATE_SOCKET", "/var/run/docker.sock"), dockergate.AgentRules, slog.Default()); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	data := env("AUTO_DATA", "/data")
 	d, err := db.Open(filepath.Join(data, "auto.db"))

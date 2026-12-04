@@ -16,7 +16,7 @@ import (
 )
 
 // Docker is a tiny Docker Engine API client. Socket is a unix socket path
-// (/var/run/docker.sock) or a socket proxy address (tcp://auto-docker-proxy:2375
+// (/var/run/docker.sock) or a socket proxy address (tcp://127.0.0.1:2375
 // or http://...), which is safer: the proxy lets through only what it allows.
 type Docker struct{ Socket string }
 

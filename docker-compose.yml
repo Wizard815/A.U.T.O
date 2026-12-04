@@ -1,17 +1,9 @@
-# A.U.T.O on Unraid: one container for the hub and the Unraid box's own
-# agent, plus the cut-down Docker socket proxy.
-#
-# The hub runs the agent as its own process inside the same container
-# (AUTO_LOCAL_AGENT). The agent keeps its own fix list (agent.yaml) and talks
-# to the hub over HTTP like any other machine; it listens on nothing.
-#
-# The proxy stays a separate container on purpose: it holds the Docker socket
-# and lets through only list, logs and restart, so nothing in A.U.T.O ever
-# holds the raw socket.
-#
-# The old two-container layout (a separate auto-agent container) is still here
-# as a profile: `docker compose --profile agent-apart up -d`, and remove
-# AUTO_LOCAL_AGENT below so the agent doesn't run twice.
+# A.U.T.O on Unraid: ONE container. Inside it:
+# - the hub (Wizard's page, port 8140),
+# - the Unraid box's own agent, which the hub runs (AUTO_LOCAL_AGENT),
+# - a cut-down Docker gate that holds the socket and lets through only list,
+#   logs and restart. The hub and agent run as the user auto, which can't
+#   open the socket itself, so they get only what the gate allows.
 services:
   auto:
     image: auto:latest
@@ -21,9 +13,8 @@ services:
     ports: ["8140:8140"]
     env_file: .env
     environment:
-      # The Unraid box's own agent. Put the agent.yaml from Add a machine in
-      # /mnt/user/appdata/auto-agent/ (hubs: [http://127.0.0.1:8140] works);
-      # until it's there the hub just waits for it.
+      # Put the agent.yaml from Add a machine in /mnt/user/appdata/auto-agent/
+      # (hubs: [http://127.0.0.1:8140] works); until it's there the hub waits.
       AUTO_LOCAL_AGENT: /agent/agent.yaml
       AUTO_AGENT_STATE: /agent                       # identity and spool survive a rebuild
       # Read the host's numbers, not the container's.
@@ -31,67 +22,13 @@ services:
       HOST_PROC: /host/proc
       HOST_SYS: /host/sys
       HOST_ETC: /host/etc
-      # Docker through the proxy below, never the raw socket.
-      AUTO_AGENT_DOCKER: tcp://auto-docker-proxy:2375
     volumes:
       - /mnt/user/appdata/auto/data:/data
       - /mnt/user/appdata/auto-agent:/agent          # agent.yaml, identity, spool, plugins.d
-      # Also gives the agent Unraid's own view of the array
-      # (/var/local/emhttp/var.ini and disks.ini).
-      - /:/host:ro,rslave
-    # For drive health (smartctl) the agent needs the disks. Unraid already
-    # watches SMART itself (and A.U.T.O reads that from disks.ini); turn this
-    # on to have A.U.T.O run smartctl too. It applies to the hub as well, so
-    # rather run the agent apart (profile below) if you want it.
-    # privileged: true
-    networks: [ai_net, auto_docker]
-    depends_on: [auto-docker-proxy]
-
-  # The old layout: the agent in its own container. Only with
-  # --profile agent-apart, and only without AUTO_LOCAL_AGENT above.
-  auto-agent:
-    image: auto:latest
-    container_name: auto-agent
-    profiles: [agent-apart]
-    entrypoint: ["/auto-agent"]
-    command: ["run", "--config", "/config/agent.yaml"]
-    restart: unless-stopped
-    environment:
-      AUTO_AGENT_STATE: /config
-      HOST_ROOT: /host
-      HOST_PROC: /host/proc
-      HOST_SYS: /host/sys
-      HOST_ETC: /host/etc
-      AUTO_AGENT_DOCKER: tcp://auto-docker-proxy:2375
-    volumes:
-      - /mnt/user/appdata/auto-agent:/config
-      - /:/host:ro,rslave
-    networks: [ai_net, auto_docker]
-    depends_on: [auto, auto-docker-proxy]
-
-  # The Docker socket, cut down: list containers, read their logs, restart
-  # them. No creating, exec, deleting, images or volumes. The restarts the
-  # agent may do are still only the ones in its agent.yaml.
-  auto-docker-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0
-    container_name: auto-docker-proxy
-    restart: unless-stopped
-    environment:
-      CONTAINERS: 1
-      ALLOW_RESTARTS: 1
-      INFO: 1
-      POST: 0
-      DISABLE_IPV6: 1
-      # prune_images needs these two as well:
-      # IMAGES: 1
-      # POST: 1
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks: [auto_docker]
+      - /:/host:ro,rslave                            # also Unraid's var.ini and disks.ini
+      - /var/run/docker.sock:/var/run/docker.sock    # only the gate opens it
+    networks: [ai_net]
 
 networks:
   ai_net:
     external: true
-  # Only A.U.T.O can reach the proxy.
-  auto_docker:
-    internal: true
