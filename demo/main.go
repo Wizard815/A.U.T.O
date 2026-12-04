@@ -16,6 +16,7 @@ import (
 
 	"github.com/wizard815/auto/internal/agentd"
 	"github.com/wizard815/auto/internal/fakes"
+	"github.com/wizard815/auto/internal/gateway"
 	"github.com/wizard815/auto/internal/hub"
 	"github.com/wizard815/auto/internal/hub/brain"
 	"github.com/wizard815/auto/internal/hub/db"
@@ -33,6 +34,11 @@ func main() {
 	b := &brain.Brain{Models: &brain.Models{URL: argos.URL + "/v1"}, Decide: "auto-decide", Chat: "auto-chat", Fallback: "auto-fallback"}
 	h := hub.New(d, b, hub.Settings{ReadToken: "read-token", LANURL: "http://192.168.20.5:8140", PublicURL: "https://auto.example.net",
 		Overseer: hub.Overseer{URL: ov.URL, Token: "ingest-token"}}, log.New(os.Stderr, "hub ", log.LstdFlags))
+	// The run gateway, so T.I.T.A.N's demo can show its A.U.T.O tab:
+	// TITAN_AUTO_URL=http://127.0.0.1:9940 TITAN_AUTO_KEY=demo-titan-key-0123456789abcdef
+	h.Gateway = gateway.New(gateway.Options{App: "auto"}, []gateway.Key{
+		gateway.NewKey("titan", "demo-titan-key-0123456789abcdef", gateway.ScopeRead, gateway.ScopeRun, gateway.ScopeApprove)},
+		&hub.GatewayBackend{H: h})
 	ctx := context.Background()
 	h.Start(ctx)
 	h.Auth.SetPassword(ctx, "wizard", "password-wizard")
