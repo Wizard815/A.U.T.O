@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/wizard815/auto/internal/agentd"
+	"github.com/wizard815/auto/internal/gateway"
 	"github.com/wizard815/auto/internal/hub/auth"
 	"github.com/wizard815/auto/internal/hub/brain"
 	"github.com/wizard815/auto/internal/hub/db"
@@ -44,6 +45,8 @@ type Hub struct {
 	Brain *brain.Brain
 	Set   Settings
 	Log   *log.Logger
+	// Gateway is the run gateway (docs/gateway.md); nil or keyless is off.
+	Gateway *gateway.Gateway
 
 	queue chan int64 // findings to decide
 

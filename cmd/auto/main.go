@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/wizard815/auto/internal/dockergate"
+	"github.com/wizard815/auto/internal/gateway"
 	"github.com/wizard815/auto/internal/hub"
 	"github.com/wizard815/auto/internal/hub/brain"
 	"github.com/wizard815/auto/internal/hub/db"
@@ -113,7 +114,13 @@ func newHub(d *db.DB) *hub.Hub {
 		Secure:   env("AUTO_SECURE_COOKIE", boolStr(strings.HasPrefix(pub, "https://") && env("AUTO_LAN_URL", "") == "")) == "1",
 		Limits:   rules.Limits{},
 	}
-	return hub.New(d, b, s, log.New(os.Stderr, "auto ", log.LstdFlags))
+	h := hub.New(d, b, s, log.New(os.Stderr, "auto ", log.LstdFlags))
+	keys, err := gateway.KeysFromEnv("AUTO")
+	if err != nil {
+		log.Fatalf("run gateway: %v", err)
+	}
+	h.Gateway = gateway.New(gateway.Options{App: "auto"}, keys, &hub.GatewayBackend{H: h})
+	return h
 }
 
 func boolStr(b bool) string {
@@ -149,6 +156,7 @@ func serve(h *hub.Hub) {
 	srv := &http.Server{Addr: addr, Handler: h.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
+		h.Gateway.Shutdown()
 		c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		srv.Shutdown(c)

@@ -309,13 +309,22 @@ func (c *chatTools) Propose(ctx context.Context, machine string, incident int64,
 // Propose offers Wizard a fix from the machine's own list. It never runs
 // anything: the proposal waits for Wizard's Yes on the page.
 func (h *Hub) Propose(ctx context.Context, machine string, incident int64, action, target, why, by string) (string, error) {
+	p, err := h.proposal(ctx, machine, incident, action, target, why, by)
+	if err != nil {
+		return "", err
+	}
+	return "Offered to Wizard (" + p.ID + "). It runs only if Wizard presses Yes.", nil
+}
+
+// proposal files the offer (or finds the same one already waiting).
+func (h *Hub) proposal(ctx context.Context, machine string, incident int64, action, target, why, by string) (db.Proposal, error) {
 	m, err := h.DB.Machine(ctx, machine)
 	if err != nil {
-		return "", fmt.Errorf("no machine called %s", machine)
+		return db.Proposal{}, fmt.Errorf("no machine called %s", machine)
 	}
 	a, ok := allows(m, action, target)
 	if !ok || !a.Changes {
-		return "", fmt.Errorf("%s %s isn't a fix on %s's list", action, target, m.Name)
+		return db.Proposal{}, fmt.Errorf("%s %s isn't a fix on %s's list", action, target, m.Name)
 	}
 	var finding int64
 	if inc, err := h.DB.Incident(ctx, incident); err == nil && inc.Machine == m.ID {
@@ -325,12 +334,12 @@ func (h *Hub) Propose(ctx context.Context, machine string, incident int64, actio
 	}
 	p, isNew, err := h.DB.AddProposal(ctx, db.Proposal{ID: NewID("p_"), Machine: m.ID, Finding: finding, Incident: incident, Action: action, Target: target, Why: trim(why, 500), By: by})
 	if err != nil {
-		return "", err
+		return db.Proposal{}, err
 	}
 	if isNew {
 		h.notify(ctx, "Fix waiting on "+m.Name, fmt.Sprintf("%s %s: %s", action, target, why), 3)
 	}
-	return "Offered to Wizard (" + p.ID + "). It runs only if Wizard presses Yes.", nil
+	return p, nil
 }
 
 // Describe is a machine's latest state in a few lines of text.

@@ -22,6 +22,10 @@
 
 `POST /mcp`: MCP over HTTP (JSON-RPC 2.0, one request per call, JSON replies). Methods `initialize`, `ping`, `tools/list`, `tools/call`; notifications get 202. Tools in [integrations.md](integrations.md#hermes-studio).
 
+## Run gateway (`AUTO_GATEWAY_KEY_<CALLER>`)
+
+`GET /v1/ops`, `POST /v1/runs`, `GET /v1/runs`, `GET /v1/runs/{id}`, `GET /v1/runs/{id}/events` (SSE), `POST /v1/runs/{id}/stop`, `POST /v1/runs/{id}/approval`. Ops `fleet`, `problems`, `machine`, `history`, `look`, `fix`; a `fix` is a proposal that waits for Wizard's Yes. The contract, shared with T.I.T.A.N and Overseer, is in [gateway.md](gateway.md).
+
 ## Open
 
 `GET /`, `GET /health`, `GET /install.sh`, `GET /install.ps1`, `GET /download/auto-agent-{os}-{arch}[.exe]`.

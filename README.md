@@ -63,6 +63,7 @@ Open http://127.0.0.1:9940 and sign in as `wizard` with the password `password-w
 - [docs/live-stick.md](docs/live-stick.md): the USB stick, wired and phone networking, no-network QR codes
 - [docs/models.md](docs/models.md): choosing the decision and chat models in Argos
 - [docs/integrations.md](docs/integrations.md): Overseer (numbers, decisions, timeline), Hermes Studio (MCP), DASH, Grafana, ntfy
+- [docs/gateway.md](docs/gateway.md): the run gateway (start, follow, stop runs with a key); T.I.T.A.N's A.U.T.O section uses it
 - [docs/api.md](docs/api.md): every route
 
 `go test ./...` runs the tests against fakes.

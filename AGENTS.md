@@ -12,6 +12,7 @@ A.U.T.O (Autonomous Upkeep & Troubleshooting Officer) is Wizard's own multi-mach
 | `internal/agentd` | agent loop, spool, its own fix list (`actions.go`), plugins (`plugins.go`) |
 | `internal/offline` | the no-network QR code |
 | `internal/hub` | reports, deciding (`decide.go`), jobs, page, Overseer push, Hermes Studio MCP (`mcp.go`) |
+| `internal/gateway` | the run gateway ([docs/gateway.md](docs/gateway.md)), identical in T.I.T.A.N and Overseer; A.U.T.O's ops are `internal/hub/gateway.go` |
 | `internal/hub/brain` | decision model + chat model (via Argos) |
 | `internal/fakes` | fake Argos and Overseer for tests and `demo/` |
 | `live/`, `scripts/build-live.sh` | the USB stick image |
@@ -26,7 +27,8 @@ A.U.T.O (Autonomous Upkeep & Troubleshooting Officer) is Wizard's own multi-mach
 - **Agents dial out only**; nothing listens on a machine.
 - **Docker through the socket proxy** on Unraid, never the raw socket in the agent.
 - **Hermes (MCP) reads, looks and proposes**; its proposals wait for Wizard's Yes like any other. Plugins live only on the machine and are refused when others can write them.
+- **The run gateway adds no powers.** Its `fix` op is a proposal that waits for Wizard's Yes; only a key with the `approve` scope (T.I.T.A.N's owner-only A.U.T.O section) may answer it, and the answer goes through `Answer` like the page's button. Keep `internal/gateway` identical across the three apps.
 - **Overseer is push only.** Never make Overseer call the hub.
 - Secrets in env vars only. Dependencies pinned, at least two weeks old.
-- New behaviour gets a test (`go test ./...`), security rules especially. Test names: `TestHub_*`, `TestRunner_*`, `TestAgent_*`, `TestRules_*`, `TestProbe_*`, `TestOffline_*`, `TestConfig_*`.
+- New behaviour gets a test (`go test ./...`), security rules especially. Test names: `TestHub_*`, `TestRunner_*`, `TestAgent_*`, `TestRules_*`, `TestProbe_*`, `TestOffline_*`, `TestConfig_*`, `TestGateway_*`.
 - Run `gofmt -w .` before committing.

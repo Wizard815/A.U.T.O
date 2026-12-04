@@ -76,6 +76,11 @@ func (h *Hub) Handler() http.Handler {
 
 	// Hermes Studio (MCP), with AUTO_MCP_TOKEN.
 	mux.HandleFunc("POST /mcp", h.mcp)
+
+	// Run gateway: each caller's own key (AUTO_GATEWAY_KEY_<CALLER>).
+	if h.Gateway != nil {
+		h.Gateway.Register(mux)
+	}
 	return securityHeaders(mux)
 }
 
