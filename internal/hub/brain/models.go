@@ -67,6 +67,22 @@ func (s *Switch) On() bool { return s == nil || !s.off.Load() }
 // Set turns model calls on or off.
 func (s *Switch) Set(on bool) { s.off.Store(!on) }
 
+type priorityKey struct{}
+
+// Background marks ctx as work Wizard isn't waiting on (deciding a finding,
+// looking into a new incident): Argos is sent X-Argos-Priority: low, so it
+// never unloads another app's model for A.U.T.O. The call waits for room
+// instead, up to Models.Timeout.
+func Background(ctx context.Context) context.Context {
+	return context.WithValue(ctx, priorityKey{}, "low")
+}
+
+// Priority is the X-Argos-Priority ctx asks for ("" = normal).
+func Priority(ctx context.Context) string {
+	p, _ := ctx.Value(priorityKey{}).(string)
+	return p
+}
+
 // Chat asks one model. Errors say which model failed and why.
 func (m *Models) Chat(ctx context.Context, model string, msgs []Message, tools []Tool, jsonOut bool) (Message, error) {
 	if m == nil || m.URL == "" {
@@ -94,6 +110,9 @@ func (m *Models) Chat(ctx context.Context, model string, msgs []Message, tools [
 	req, _ := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(m.URL, "/")+"/chat/completions", bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Argos-App", "auto") // Argos counts usage and applies rules per app
+	if p := Priority(ctx); p != "" {
+		req.Header.Set("X-Argos-Priority", p) // Argos's scheduler: low waits, never unloads
+	}
 	if m.APIKey != "" {
 		req.Header.Set("Authorization", "Bearer "+m.APIKey)
 	}

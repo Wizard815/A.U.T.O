@@ -86,7 +86,8 @@ func (b *Brain) Triage(ctx context.Context, c Case) (Decision, error) {
 	}
 	fmt.Fprintf(&sb, "\nFixes this machine allows for it: %s", fixList)
 	msgs := []Message{{Role: "system", Content: decidePrompt}, {Role: "user", Content: sb.String()}}
-	msg, model, err := b.Models.First(ctx, []string{b.Decide}, msgs, nil, true)
+	// nobody waits on a finding's decision
+	msg, model, err := b.Models.First(Background(ctx), []string{b.Decide}, msgs, nil, true)
 	if err != nil {
 		return Decision{}, err
 	}

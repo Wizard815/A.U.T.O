@@ -12,6 +12,10 @@ A.U.T.O asks Argos for three names. Pick the real models behind them in Argos, l
 
 When the decision model doesn't answer, the problem goes to the chat model. When neither answers, the problem stays on the page and you get a notice. A.U.T.O never guesses a fix without a model.
 
+## Waiting its turn in Argos
+
+Every call sends `X-Argos-App: auto`. Calls nobody is waiting on (the decision model, and the chat model's first look at a new incident) also send `X-Argos-Priority: low`, so Argos never unloads another app's model for A.U.T.O. They wait for room, up to 3 minutes; then the problem goes to you as if the model didn't answer. A chat turn that answers your own message sends no priority. See Argos's [apps and the scheduler](https://github.com/Wizard815/argos/blob/main/docs/kb/guides/routing/apps-and-the-scheduler.md).
+
 ## Switching model calls off
 
 The **Model calls** switch in the page header stops every model call A.U.T.O makes, without stopping the hub. Reports, rules, memory, fixes and the page keep working. A new problem the decision model would have looked at goes straight to you (escalate), and the chat model doesn't look into it. The switch is saved, so it stays off after a restart.

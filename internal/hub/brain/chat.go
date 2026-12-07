@@ -85,6 +85,11 @@ func (b *Brain) Talk(ctx context.Context, t Thread, tools Tools) (ChatTurn, erro
 	if len(t.Said) == 0 {
 		msgs = append(msgs, Message{Role: "user", Content: "Look into this problem."})
 	}
+	// Wizard waits on the answer to a message they wrote; a turn A.U.T.O starts by
+	// itself (a new incident) can wait for Argos to have room.
+	if n := len(t.Said); n == 0 || t.Said[n-1].Role != "wizard" {
+		ctx = Background(ctx)
+	}
 	var turn ChatTurn
 	models := []string{b.Chat, b.Fallback}
 	for round := 0; round <= MaxRounds; round++ {
