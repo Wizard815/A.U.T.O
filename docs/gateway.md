@@ -19,7 +19,7 @@ every run still goes through the app's own allowlist and Yes rules:
 | App | Ops | What waits for a Yes |
 |---|---|---|
 | A.U.T.O | `fleet`, `problems`, `machine`, `history`, `look`, `fix` | `fix` is a proposal; it runs after Wizard's Yes (on A.U.T.O's page, or from a caller with the `approve` scope) |
-| T.I.T.A.N | `board`, `service`, `fix` | `fix` runs a named action from `services:` and titan-hands' allowlist, after the Yes of an owner (owner page, or a caller with `approve`) |
+| T.I.T.A.N | `board`, `problems`, `check`, `fix` | `fix` is listed only for a key with `approve`. It runs a named action from `services:` and titan-hands' allowlist, after the Yes of an owner (owner page, or a caller with `approve`) |
 | Overseer | `status`, `readiness`, `search`, `embed` | nothing changes outside Overseer, so nothing waits; search and embed run as a lookup caller (house sources only, never raw records) |
 
 ## Keys
