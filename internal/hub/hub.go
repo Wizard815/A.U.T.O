@@ -47,6 +47,8 @@ type Hub struct {
 	Log   *log.Logger
 	// Gateway is the run gateway (docs/gateway.md); nil or keyless is off.
 	Gateway *gateway.Gateway
+	// Syslog is the firewalls' syslog (AUTO_SYSLOG_ADDR); nil is off.
+	Syslog *Syslog
 
 	queue chan int64 // findings to decide
 
@@ -76,6 +78,7 @@ func (h *Hub) Start(ctx context.Context) {
 	go h.decider(ctx)
 	go h.every(ctx, 30*time.Second, h.watchOffline)
 	go h.every(ctx, 30*time.Second, h.pushOverseer)
+	go h.every(ctx, time.Minute, h.pushSyslog)
 	go h.every(ctx, time.Hour, func(ctx context.Context) {
 		h.DB.Prune(ctx, h.Set.SampleDays)
 		h.DB.ExpireProposals(ctx, h.Set.ProposalTTL)
@@ -306,6 +309,13 @@ func looksOnly(as []report.Action) []report.Action {
 
 func (h *Hub) check(ctx context.Context, m *db.Machine, s report.Snapshot) []report.Finding {
 	fs := rules.Check(s, h.Set.Limits)
+	// A machine that watches a Sophos firewall also carries what that
+	// firewall's syslog says (same name in agent.yaml and AUTO_SYSLOG_FROM).
+	for _, p := range s.Plugins {
+		if name, ok := strings.CutPrefix(p.Name, "sophos-"); ok {
+			fs = append(fs, h.Syslog.Findings(name)...)
+		}
+	}
 	if s.Bench != nil {
 		if prev, _ := h.DB.Benches(ctx, m.ID, 10, s.TakenAt.Unix()); len(prev) >= 3 {
 			fs = append(fs, rules.Bench(*s.Bench, rules.Median(prev), h.Set.Limits)...)

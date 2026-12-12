@@ -10,7 +10,10 @@ services:
     build: .
     container_name: auto
     restart: unless-stopped
-    ports: ["8140:8140"]
+    ports:
+      - "8140:8140"
+      - "5140:5140/udp"                              # Sophos syslog (AUTO_SYSLOG_ADDR, docs/sophos.md)
+      - "5140:5140/tcp"
     env_file: .env
     environment:
       # Put the agent.yaml from Add a machine in /mnt/user/appdata/auto-agent/

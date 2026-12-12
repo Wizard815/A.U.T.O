@@ -16,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/wizard815/auto/internal/rules"
+	"github.com/wizard815/auto/internal/sophos"
 )
 
 // Config is agent.yaml. Only this file decides what the agent may change;
@@ -36,6 +37,9 @@ type Config struct {
 	Live          bool          `yaml:"live"`
 	Actions       ActionConfig  `yaml:"actions"`
 	Plugins       PluginConfig  `yaml:"plugins"`
+	// Sophos firewalls to watch through their read-only XML API and SNMP
+	// (docs/sophos.md). The agent only reads them; nothing here can change one.
+	Sophos []sophos.Config `yaml:"sophos"`
 	// JoinCode is used once when there's no token yet (the USB stick puts
 	// its stick key here).
 	JoinCode string `yaml:"join_code"`
@@ -148,6 +152,14 @@ func (c *Config) Check() []string {
 		if !filepath.IsAbs(d) || len(filepath.Clean(d)) < 4 || isSystemRoot(d) {
 			p = append(p, "actions.clean_temp: "+d+" must be a full path to a temp folder, not / or a system folder")
 		}
+	}
+	names := map[string]bool{}
+	for _, s := range c.Sophos {
+		p = append(p, s.Check()...)
+		if names[s.Name] {
+			p = append(p, "sophos: two firewalls are called "+s.Name)
+		}
+		names[s.Name] = true
 	}
 	return p
 }

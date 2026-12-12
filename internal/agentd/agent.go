@@ -23,6 +23,7 @@ import (
 	"github.com/wizard815/auto/internal/probe"
 	"github.com/wizard815/auto/internal/report"
 	"github.com/wizard815/auto/internal/rules"
+	"github.com/wizard815/auto/internal/sophos"
 )
 
 const Build = "0.1.0"
@@ -48,6 +49,7 @@ type Agent struct {
 	Status func(Status)                          // the USB stick's screen
 
 	plugins  *plugins
+	sophos   []*sophos.Prober
 	mu       sync.Mutex
 	id       *Identity
 	last     report.Snapshot
@@ -75,6 +77,9 @@ func New(cfg *Config) *Agent {
 	a := &Agent{Cfg: cfg, HTTP: &http.Client{Timeout: 40 * time.Second}, Log: log.New(os.Stderr, "auto-agent ", log.LstdFlags), poke: make(chan struct{}, 1)}
 	a.runner = &Runner{Cfg: cfg, Last: a.Last, Bench: a.bench}
 	a.plugins = &plugins{cfg: cfg.Plugins}
+	for _, c := range cfg.Sophos {
+		a.sophos = append(a.sophos, &sophos.Prober{Cfg: c})
+	}
 	a.Snap = func(ctx context.Context) report.Snapshot {
 		return probe.Take(ctx, probe.Options{Name: cfg.Name, Live: cfg.Live, Reach: cfg.Reach, Docker: cfg.Docker,
 			SMART: *cfg.SMART, Services: cfg.WatchServices, SkipFS: cfg.SkipFS})
@@ -83,6 +88,9 @@ func New(cfg *Config) *Agent {
 }
 
 func (a *Agent) Runner() *Runner { return a.runner }
+
+// Sophos are the firewall watchers from agent.yaml (the demo swaps in fakes).
+func (a *Agent) Sophos() []*sophos.Prober { return a.sophos }
 
 func (a *Agent) Last() report.Snapshot {
 	a.mu.Lock()
@@ -242,7 +250,7 @@ func (a *Agent) bench(ctx context.Context) (string, error) {
 func (a *Agent) Round(ctx context.Context) (report.ReportReply, error) {
 	s := a.Snap(ctx)
 	if s.Plugins == nil {
-		s.Plugins = a.plugins.Results(ctx)
+		s.Plugins = a.PluginResults(ctx)
 	}
 	a.mu.Lock()
 	due := a.wantB || (a.Cfg.BenchEvery > 0 && time.Since(a.lastB) >= a.Cfg.BenchEvery)
@@ -474,7 +482,12 @@ func sleep(ctx context.Context, d time.Duration) {
 	}
 }
 
-// PluginResults runs the plugins that are due (for `once` and `qr`).
+// PluginResults runs the plugins that are due, then looks at the Sophos
+// firewalls in agent.yaml (each shows up as plugin sophos-<name>).
 func (a *Agent) PluginResults(ctx context.Context) []report.Plugin {
-	return a.plugins.Results(ctx)
+	out := a.plugins.Results(ctx)
+	for _, p := range a.sophos {
+		out = append(out, p.Result(ctx))
+	}
+	return out
 }

@@ -8,8 +8,10 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"time"
@@ -21,6 +23,7 @@ import (
 	"github.com/wizard815/auto/internal/hub/brain"
 	"github.com/wizard815/auto/internal/hub/db"
 	"github.com/wizard815/auto/internal/report"
+	"github.com/wizard815/auto/internal/sophos"
 )
 
 func main() {
@@ -46,12 +49,24 @@ func main() {
 	go srv.ListenAndServe()
 	time.Sleep(200 * time.Millisecond)
 
+	// A pretend Sophos firewall: its XML API, SNMP, and syslog sent over UDP
+	// to the hub's listener, like the real one would. After a minute its
+	// internet gateway drops, an IoT plug calls out to a known-bad address,
+	// and someone on the internet guesses the admin password.
+	fw := sophos.NewFake()
+	fwAPI := httptest.NewTLSServer(fw)
+	h.Syslog = &hub.Syslog{Addr: "127.0.0.1:9514", From: map[netip.Addr]string{netip.MustParseAddr("127.0.0.1"): "fellaswall"}}
+	go h.Syslog.Serve(ctx, log.Printf)
+	go fakeFirewallLogs(ctx, fw)
+
 	machines := []struct {
 		kind string
 		cfg  agentd.Config
 		snap func(int) report.Snapshot
 	}{
-		{"once", agentd.Config{Actions: agentd.ActionConfig{CleanTemp: []string{"/mnt/cache/tmp"}, RestartContainer: []string{"faith", "argos"}, PruneImages: true}, Docker: "x"}, func(i int) report.Snapshot {
+		{"once", agentd.Config{Actions: agentd.ActionConfig{CleanTemp: []string{"/mnt/cache/tmp"}, RestartContainer: []string{"faith", "argos"}, PruneImages: true}, Docker: "x",
+			// The house firewall, watched from this box (a fake: see below).
+			Sophos: []sophos.Config{{Name: "fellaswall", User: "auto-reader", PasswordEnv: "DEMO_SOPHOS_PASSWORD", SNMP: &sophos.SNMPConfig{Host: "fake"}, Every: 15 * time.Second}}}, func(i int) report.Snapshot {
 			s := snap("unraid", "unraid 7.2.1", "HPE ProLiant DL380 Gen9", "Intel Xeon E5-2690 v4", 56, 257000, 38+float64(i%5))
 			s.Disks = []report.Disk{{Mount: "/mnt/cache", Device: "/dev/nvme0n1p1", FS: "btrfs", TotalGB: 2000, UsedPct: 93}, {Mount: "/mnt/user", Device: "shfs", FS: "fuse.shfs", TotalGB: 64000, UsedPct: 71}}
 			s.Temps = []report.Temp{{Sensor: "coretemp_package_id_0", C: 61}, {Sensor: "amdgpu_edge", C: 72}}
@@ -96,6 +111,10 @@ func main() {
 			cfg.Docker = "/nonexistent.sock"
 		}
 		a := agentd.New(&cfg)
+		for _, p := range a.Sophos() {
+			p.Cfg.URL, p.HTTP, p.Dial = fwAPI.URL, fwAPI.Client(), fw.SNMP
+			p.Getenv = func(string) string { return fw.Password }
+		}
 		i := 0
 		a.Snap = func(context.Context) report.Snapshot { i++; return m.snap(i) }
 		if _, err := a.Join(ctx, code); err != nil {
@@ -126,6 +145,39 @@ func main() {
 	}
 	fmt.Println("A.U.T.O demo on http://127.0.0.1:9940  (wizard / password-wizard)")
 	select {}
+}
+
+func fakeFirewallLogs(ctx context.Context, fw *sophos.Fake) {
+	time.Sleep(500 * time.Millisecond)
+	c, err := net.Dial("udp", "127.0.0.1:9514")
+	if err != nil {
+		log.Print(err)
+		return
+	}
+	start := time.Now()
+	send := func(kind, src string) { fmt.Fprint(c, fw.Line(kind, src, time.Now())) }
+	for tick := 0; ctx.Err() == nil; tick++ {
+		for i := 0; i < 40; i++ {
+			send("allowed", fmt.Sprintf("192.168.20.%d", 10+i%30))
+		}
+		send("denied", "203.0.113.9")
+		if tick%10 == 0 {
+			send("admin_login", "192.168.20.10")
+		}
+		if time.Since(start) > time.Minute && tick%20 == 0 {
+			send("gateway_down", "")
+			send("atp", "192.168.30.41")
+			for i := 0; i < 6; i++ {
+				send("login_failed", "45.95.1.2")
+			}
+			fw.Set(func(f *sophos.Fake) { f.WANDown = true })
+		}
+		if time.Since(start) > 3*time.Minute && tick%20 == 10 {
+			send("gateway_up", "")
+			fw.Set(func(f *sophos.Fake) { f.WANDown = false })
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 func fakeJob(ctx context.Context, h *hub.Hub, a *agentd.Agent, j report.Job) {

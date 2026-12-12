@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wizard815/auto/internal/report"
+	"github.com/wizard815/auto/internal/sophos"
 )
 
 func TestRunner_OnlyItsOwnList(t *testing.T) {
@@ -118,5 +119,46 @@ func TestAgent_StateFromEnvInContainer(t *testing.T) {
 	os.WriteFile(p, []byte("state: /elsewhere\n"), 0o600)
 	if c, _ := Load(p); c.State != "/elsewhere" {
 		t.Fatalf("state = %q, agent.yaml's state: should win", c.State)
+	}
+}
+
+func TestAgent_WatchesSophosFromAgentYAML(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "agent.yaml")
+	os.WriteFile(p, []byte(`hubs: [http://127.0.0.1:8140]
+plugins: {dir: `+dir+`/none}
+sophos:
+  - name: fellaswall
+    url: https://192.168.20.1:4444
+    user: auto-reader
+    password_env: AUTO_SOPHOS_PASSWORD
+    tls_sha256: "`+strings.Repeat("ab:", 31)+`ab"
+    snmp: {host: 192.168.20.1, version: "3", user: auto, auth: SHA256, auth_env: AUTO_SOPHOS_SNMP_AUTH, priv: AES, priv_env: AUTO_SOPHOS_SNMP_PRIV}
+    wan: [Port10]
+`), 0o600)
+	c, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pr := c.Check(); len(pr) != 0 {
+		t.Fatalf("problems: %v", pr)
+	}
+	if len(c.Sophos) != 1 || c.Sophos[0].SNMP.Version != "3" || c.Sophos[0].WAN[0] != "Port10" {
+		t.Fatalf("sophos config: %+v", c.Sophos)
+	}
+	c.Sophos = append(c.Sophos, c.Sophos[0])
+	if pr := strings.Join(c.Check(), " "); !strings.Contains(pr, "two firewalls") {
+		t.Fatalf("duplicate names should be caught: %s", pr)
+	}
+	c.Sophos = c.Sophos[:1]
+	// The firewall shows up as a plugin, so its problems take the usual path.
+	f := sophos.NewFake()
+	f.WANDown = true
+	a := New(c)
+	a.sophos[0].Cfg.URL, a.sophos[0].Cfg.SNMP = "", &sophos.SNMPConfig{}
+	a.sophos[0].Dial = f.SNMP
+	got := a.PluginResults(context.Background())
+	if len(got) != 1 || got[0].Name != "sophos-fellaswall" || len(got[0].Problems) == 0 || got[0].Problems[0].Key != "wan:port10" {
+		t.Fatalf("plugins: %+v", got)
 	}
 }

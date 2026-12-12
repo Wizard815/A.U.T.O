@@ -27,6 +27,7 @@ import (
 	"github.com/wizard815/auto/internal/probe"
 	"github.com/wizard815/auto/internal/report"
 	"github.com/wizard815/auto/internal/rules"
+	"github.com/wizard815/auto/internal/sophos"
 )
 
 func main() {
@@ -34,6 +35,20 @@ func main() {
 		usage()
 	}
 	cmd := os.Args[1]
+	if cmd == "sophos-pin" {
+		// auto-agent sophos-pin 192.168.20.1:4444 -> the tls_sha256 for agent.yaml
+		if len(os.Args) != 3 {
+			usage()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		sum, subj, err := sophos.Fingerprint(ctx, os.Args[2])
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("tls_sha256: %s\n# certificate: %s (check it matches the firewall's own)\n", sum, subj)
+		return
+	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
 	cfgPath := fs.String("config", agentd.DefaultConfigPath(), "agent.yaml")
 	code := fs.String("code", "", "join code from the hub's Add page")
@@ -119,7 +134,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: auto-agent join --code CODE | run [--console] | once | qr | check   [--config agent.yaml]")
+	fmt.Fprintln(os.Stderr, "usage: auto-agent join --code CODE | run [--console] | once | qr | check   [--config agent.yaml]\n       auto-agent sophos-pin HOST:PORT   (the tls_sha256 for a Sophos firewall)")
 	os.Exit(2)
 }
 

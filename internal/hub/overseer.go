@@ -160,6 +160,25 @@ func (h *Hub) pushOverseer(ctx context.Context) {
 	}
 }
 
+// pushSyslog sends the firewalls' log counts and notable lines to Overseer
+// as source import:sophos. Without Overseer they are dropped, so the
+// waiting lines never pile up.
+func (h *Hub) pushSyslog(ctx context.Context) {
+	if h.Syslog == nil {
+		return
+	}
+	recs := h.Syslog.Records()
+	if !h.Set.Overseer.on() || len(recs) == 0 {
+		return
+	}
+	for i := 0; i < len(recs); i += 500 {
+		if err := h.Set.Overseer.post(ctx, "/api/ingest?name=sophos", recs[i:min(i+500, len(recs))]); err != nil {
+			h.Log.Printf("overseer sophos: %v", err)
+			return
+		}
+	}
+}
+
 // MetricsRecord is one sample in the shape Overseer's telemetry takes.
 func MetricsRecord(machine string, s db.Sample) map[string]any {
 	ts := time.Unix(s.TS, 0).UTC().Format(time.RFC3339)

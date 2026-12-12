@@ -13,6 +13,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"log/slog"
@@ -123,6 +125,22 @@ func newHub(d *db.DB) *hub.Hub {
 	return h
 }
 
+// syslogKey is the key for user-name pseudonyms in firewall logs, made
+// once and kept in the hub's database so a name maps the same way for years.
+func syslogKey(ctx context.Context, h *hub.Hub) []byte {
+	if v, ok, err := h.DB.Setting(ctx, "syslog_key"); err == nil && ok {
+		if k, err := hex.DecodeString(v); err == nil && len(k) == 32 {
+			return k
+		}
+	}
+	k := make([]byte, 32)
+	rand.Read(k)
+	if err := h.DB.SetSetting(ctx, "syslog_key", hex.EncodeToString(k)); err != nil {
+		log.Printf("syslog key: %v", err)
+	}
+	return k
+}
+
 func boolStr(b bool) string {
 	if b {
 		return "1"
@@ -145,6 +163,20 @@ func serve(h *hub.Hub) {
 	}
 	if h.Brain.Models.URL == "" {
 		log.Printf("AUTO_ARGOS_URL isn't set: problems go straight to the page, no models")
+	}
+	if addr := env("AUTO_SYSLOG_ADDR", ""); addr != "" {
+		// Sophos firewalls' syslog (docs/sophos.md).
+		from, err := hub.ParseSyslogFrom(env("AUTO_SYSLOG_FROM", ""))
+		if err != nil {
+			log.Fatal(err)
+		}
+		h.Syslog = &hub.Syslog{Addr: addr, From: from, Key: syslogKey(ctx, h)}
+		go func() {
+			if err := h.Syslog.Serve(ctx, log.Printf); err != nil {
+				log.Printf("syslog: %v", err)
+			}
+		}()
+		log.Printf("syslog for %s on %s (udp and tcp)", strings.Join(h.Syslog.Names(), ", "), addr)
 	}
 	h.Start(ctx)
 	if cfg := env("AUTO_LOCAL_AGENT", ""); cfg != "" {
