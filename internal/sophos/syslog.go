@@ -146,6 +146,8 @@ func Kind(l Line) string {
 			return KOther
 		}
 		return KMalware
+	case failed && (has(st, "auth") || has(l.Message, "login", "log in", "sign in", "authenticat")):
+		return KLoginFailed // a VPN, portal or admin sign-in that failed
 	case has(t, "authentication") || has(c, "authentication", "admin", "gui", "ssh", "console", "login"):
 		admin := has(c, "admin", "gui", "ssh", "console", "webadmin") || has(st, "admin")
 		switch {

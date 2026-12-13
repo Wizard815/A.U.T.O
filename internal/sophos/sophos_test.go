@@ -165,6 +165,18 @@ func TestSophos_ParseBothLayouts(t *testing.T) {
 	if !ok || l.Severity != 6 || l.Src != "10.0.0.9" || Kind(l) != KDenied {
 		t.Fatalf("old layout: %+v kind %s", l, Kind(l))
 	}
+	for _, line := range []string{
+		`log_type="Event" log_component="SSL VPN" log_subtype="Authentication" status="Failed" user_name="u1" message="User u1 failed to login to SSL VPN"`,
+		`log_type="Authentication" log_component="VPN Authentication" log_subtype="Authentication" status="Failed" user="u1" reason="wrong credentials"`,
+		`log_type="Event" log_component="Captive Portal" status="Failed" message="authentication failed for u2"`,
+	} {
+		if l, _ := Parse(line, now); Kind(l) != KLoginFailed {
+			t.Errorf("failed sign-in read as %s: %s", Kind(l), line)
+		}
+	}
+	if l, _ := Parse(`log_type="Event" log_component="IPSec" status="Failed" message="IPsec connection cabin failed to establish"`, now); Kind(l) != KVPN {
+		t.Errorf("a failed tunnel is a VPN event, got %s", Kind(l))
+	}
 	if _, ok := Parse("Dec 12 sshd[1]: Accepted publickey", now); ok {
 		t.Fatal("a non-Sophos line must not parse")
 	}
@@ -431,5 +443,20 @@ func TestSophos_FailedLookIsNotCached(t *testing.T) {
 	p.Result(context.Background())
 	if f.Calls != calls {
 		t.Fatal("a good look should be cached for Every")
+	}
+}
+
+func TestSophos_EmptyPasswordEnvSaysSo(t *testing.T) {
+	f := NewFake()
+	srv := httptest.NewTLSServer(f)
+	defer srv.Close()
+	p := probeOf(t, f, srv, func(c *Config) { c.SNMP = nil })
+	p.Getenv = env(nil)
+	k := keys(p.Look(context.Background()))
+	if !strings.Contains(k["down"].Evidence, "PW is empty") {
+		t.Fatalf("want the empty env var named: %+v", k)
+	}
+	if f.Calls != 0 {
+		t.Fatal("no request should go out without a password")
 	}
 }

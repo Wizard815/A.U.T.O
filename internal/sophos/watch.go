@@ -215,6 +215,9 @@ func (p *Prober) Look(ctx context.Context) report.Plugin {
 		if hc == nil {
 			hc, apiErr = c.HTTPClient()
 		}
+		if apiErr == nil && getenv(c.PasswordEnv) == "" {
+			apiErr = fmt.Errorf("%s is empty in the agent's environment: set it to the API user's password", c.PasswordEnv)
+		}
 		if apiErr == nil {
 			api := &API{URL: c.URL, User: c.User, Password: getenv(c.PasswordEnv), HTTP: hc}
 			var ver string
