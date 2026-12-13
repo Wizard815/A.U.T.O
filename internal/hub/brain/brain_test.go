@@ -2,8 +2,10 @@ package brain
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/wizard815/auto/internal/report"
@@ -51,5 +53,29 @@ func TestHub_ArgosPriority(t *testing.T) {
 	b.Talk(ctx, Thread{Said: []Said{{Role: "wizard", Content: "why?"}}}, nil)
 	if len(got) != 3 || got[0] != "low" || got[1] != "low" || got[2] != "" {
 		t.Fatalf("priorities: %q", got)
+	}
+}
+
+// A thinking model that used all its room on thinking sent no answer: A.U.T.O
+// says so and asks the fallback, instead of "nothing to add".
+func TestHub_ThinkingModelOutOfRoom(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Model string }
+		json.NewDecoder(r.Body).Decode(&body)
+		if body.Model == "big" {
+			w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}]}`))
+			return
+		}
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"Plex stopped; restart it."},"finish_reason":"stop"}]}`))
+	}))
+	defer srv.Close()
+	m := &Models{URL: srv.URL}
+	if _, err := m.Chat(context.Background(), "big", nil, nil, false); err == nil || !strings.Contains(err.Error(), "ran out of room") {
+		t.Fatalf("want an out-of-room error, got %v", err)
+	}
+	b := &Brain{Models: m, Chat: "big", Fallback: "small"}
+	turn, err := b.Talk(context.Background(), Thread{}, nil)
+	if err != nil || turn.Model != "small" || !strings.Contains(turn.Reply, "Plex") {
+		t.Fatalf("fallback: %+v %v", turn, err)
 	}
 }

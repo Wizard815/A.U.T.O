@@ -131,13 +131,20 @@ func (m *Models) Chat(ctx context.Context, model string, msgs []Message, tools [
 	}
 	var out struct {
 		Choices []struct {
-			Message Message `json:"message"`
+			Message      Message `json:"message"`
+			FinishReason string  `json:"finish_reason"`
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(rb, &out); err != nil || len(out.Choices) == 0 {
 		return Message{}, fmt.Errorf("%s: Argos's answer had no message", model)
 	}
-	return out.Choices[0].Message, nil
+	c := out.Choices[0]
+	if strings.TrimSpace(c.Message.Content) == "" && len(c.Message.ToolCalls) == 0 && c.FinishReason == "length" {
+		// A thinking model can spend all its room thinking: say so (and let First try the next model)
+		// instead of passing on an empty answer.
+		return Message{}, fmt.Errorf("%s ran out of room before it answered (a thinking model can spend it all thinking): pick a model in Argos that answers straight away, or give it more room", model)
+	}
+	return c.Message, nil
 }
 
 // First tries each model in order and returns the first answer, with the
