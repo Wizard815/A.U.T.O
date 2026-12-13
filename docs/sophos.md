@@ -127,7 +127,10 @@ NAT, list the address the hub actually sees.
 | No syslog for 10 minutes | hub | warn |
 
 IPS hits and blocks from the internet are normal background noise: they're
-counted, not raised.
+counted, not raised. When more than five addresses trip the same pattern at
+once (a password spray, a whole network blocked), they fold into one problem
+("200 addresses guessing sign-ins") with the first ten in the evidence. Each
+pattern remembers at most 5,000 addresses.
 
 ## What goes to Overseer
 
@@ -159,5 +162,13 @@ counted, not raised.
 - Gateway and IPsec lines are matched by words ("down", "disconnected", "up")
   because Sophos doesn't document every message. If a real message isn't
   caught, add it to the tests in `internal/sophos` and the matcher.
+- Watch each firewall from one agent only. Two agents with the same name both
+  get its log problems.
+- If Overseer is away, up to 20,000 firewall records wait in the hub and go
+  when it's back; past that the oldest are dropped. A hub restart loses them.
+- A firewall clock more than a day off is ignored: the line gets the hub's time.
+- More than 2,000 lines a second from one firewall: the rest are counted as
+  `sophos_log_skipped`, not read. Turn off logging of allowed traffic if you
+  see that number grow.
 - SFOS versions: written against the published SFOS MIB and API (SFOS 19 to
   22). A VM reports no CPU temperature.

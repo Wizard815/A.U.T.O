@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -265,5 +267,143 @@ func TestSophos_WANFoundByIfNameToo(t *testing.T) {
 	}
 	if k := keys(p.Look(context.Background())); k["wan:port10"].Severity != report.Crit {
 		t.Fatalf("WAN by ifName not found: %+v", k)
+	}
+}
+
+func TestSophos_LongLinesAndOddTimes(t *testing.T) {
+	now := time.Date(2026, 12, 12, 17, 0, 0, 0, time.UTC)
+	var b strings.Builder
+	for i := 0; i < 90; i++ {
+		fmt.Fprintf(&b, `field%d="v%d" `, i, i)
+	}
+	l, ok := Parse(`log_type="Firewall" log_component="Firewall Rule" log_subtype="Denied" `+b.String()+`src_ip="192.168.20.9" timestamp="2026-12-12T12:00:00-0500"`, now)
+	if !ok || l.Src != "192.168.20.9" {
+		t.Fatalf("fields past the 60th were lost: %+v", l.Src)
+	}
+	if !l.At.Equal(now) {
+		t.Fatalf("-0500 offset not read: %v", l.At)
+	}
+	l, _ = Parse(`log_type="Event" log_component="GUI" timestamp="2019-01-01T00:00:00Z"`, now)
+	if !l.At.Equal(now) {
+		t.Fatalf("a firewall clock years off should fall back to ours: %v", l.At)
+	}
+}
+
+func TestSophos_SprayFoldsAndMemoryIsCapped(t *testing.T) {
+	now := time.Now()
+	f := NewFake()
+	w := NewWatch("fw", Limits{}, now)
+	for i := 0; i < 8000; i++ {
+		src := fmt.Sprintf("45.%d.%d.%d", i>>16&255, i>>8&255, i&255)
+		n := 1
+		if i < 200 {
+			n = 5
+		}
+		for j := 0; j < n; j++ {
+			l, _ := Parse(f.Line("login_failed", src, now), now)
+			w.Add(l, now)
+		}
+	}
+	fs := w.Findings(now)
+	if len(fs) != 1 || fs[0].Key != "sophos:fw:logins:many" || fs[0].Severity != report.Crit || !strings.Contains(fs[0].Summary, "200 addresses") {
+		t.Fatalf("a password spray should be one finding: %+v", fs)
+	}
+	if len(w.loginBad) > maxTracked {
+		t.Fatalf("tracking %d addresses", len(w.loginBad))
+	}
+	// Three are still shown one by one.
+	w2 := NewWatch("fw", Limits{}, now)
+	for i := 0; i < 3; i++ {
+		for j := 0; j < 5; j++ {
+			l, _ := Parse(f.Line("login_failed", fmt.Sprintf("45.0.0.%d", i), now), now)
+			w2.Add(l, now)
+		}
+	}
+	if fs := w2.Findings(now); len(fs) != 3 {
+		t.Fatalf("want 3 separate findings, got %+v", fs)
+	}
+}
+
+type fixedAPI struct {
+	status int
+	body   string
+	got    string
+}
+
+func (f *fixedAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.got = r.FormValue("reqxml")
+	w.WriteHeader(f.status)
+	fmt.Fprint(w, f.body)
+}
+
+func TestSophos_APIOddAnswers(t *testing.T) {
+	for _, c := range []struct {
+		name, body, want string
+		status           int
+	}{
+		{"api off", `<Response><Status code="532">API operations are not allowed</Status></Response>`, "API is off", 200},
+		{"not allowed host", `<Response><Status code="534">not allowed from the requester IP</Status></Response>`, "Allowed IP hosts", 200},
+		{"forbidden", ``, "Allowed IP hosts", 403},
+		{"html login page", `<!DOCTYPE html><html><body>Sophos</body>`, "isn't XML", 200},
+		{"server error", `oops`, "HTTP 500", 500},
+		{"no privilege", `<Response><Login><status>Authentication Successful</status></Login><Status code="599">no privilege</Status></Response>`, "Read-only", 200},
+	} {
+		fa := &fixedAPI{status: c.status, body: c.body}
+		srv := httptest.NewServer(fa)
+		_, _, err := (&API{URL: srv.URL, User: "u", Password: "p"}).Get(context.Background(), "Interface")
+		srv.Close()
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", c.name, err, c.want)
+		}
+	}
+	// Records that are only a <Status> (no records, or one refused) are skipped.
+	fa := &fixedAPI{status: 200, body: `<Response APIVersion="2105.1"><Login><status>Authentication Successful</status></Login><Interface><Status>Number of records Zero.</Status></Interface></Response>`}
+	srv := httptest.NewServer(fa)
+	defer srv.Close()
+	recs, ver, err := (&API{URL: srv.URL, User: "u", Password: `p<&"'>`}).Get(context.Background(), "Interface")
+	if err != nil || len(recs) != 0 || ver != "2105.1" {
+		t.Fatalf("empty answer: %v %v %v", recs, ver, err)
+	}
+	if !strings.Contains(fa.got, "<Password>p&lt;&amp;&#34;&#39;&gt;</Password>") {
+		t.Fatalf("password not escaped: %s", fa.got)
+	}
+}
+
+func TestSophos_PasswordWithXMLCharactersLogsIn(t *testing.T) {
+	f := NewFake()
+	f.Password = `a<b>&"c'`
+	srv := httptest.NewTLSServer(f)
+	defer srv.Close()
+	if k := keys(probeOf(t, f, srv, nil).Look(context.Background())); len(k) != 0 {
+		t.Fatalf("problems: %+v", k)
+	}
+}
+
+func TestSophos_SameTunnelNameTwiceIsOneProblem(t *testing.T) {
+	f := NewFake()
+	f.Tunnels = []Tunnel{{Name: "cabin", Status: 0, Activated: true}, {Name: "cabin", Status: 0, Activated: true}}
+	srv := httptest.NewTLSServer(f)
+	defer srv.Close()
+	r := probeOf(t, f, srv, nil).Look(context.Background())
+	n := 0
+	for _, p := range r.Problems {
+		if p.Key == "vpn:cabin" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("vpn:cabin %d times", n)
+	}
+}
+
+func TestSophos_SNMPDeadAPIAlive(t *testing.T) {
+	f := NewFake()
+	srv := httptest.NewTLSServer(f)
+	defer srv.Close()
+	p := probeOf(t, f, srv, nil)
+	p.Dial = func() (SNMP, error) { return nil, fmt.Errorf("snmp: request timeout") }
+	k := keys(p.Look(context.Background()))
+	if k["snmp"].Severity != report.Warn || len(k) != 1 {
+		t.Fatalf("want only an snmp warning: %+v", k)
 	}
 }

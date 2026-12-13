@@ -168,16 +168,32 @@ func (h *Hub) pushSyslog(ctx context.Context) {
 		return
 	}
 	recs := h.Syslog.Records()
-	if !h.Set.Overseer.on() || len(recs) == 0 {
+	if !h.Set.Overseer.on() {
 		return
 	}
+	// What Overseer missed last time goes first; past maxSyslogBacklog the
+	// oldest are dropped, so a long Overseer outage can't fill the hub.
+	h.mu.Lock()
+	recs = append(h.syslogBacklog, recs...)
+	h.syslogBacklog = nil
+	h.mu.Unlock()
 	for i := 0; i < len(recs); i += 500 {
 		if err := h.Set.Overseer.post(ctx, "/api/ingest?name=sophos", recs[i:min(i+500, len(recs))]); err != nil {
 			h.Log.Printf("overseer sophos: %v", err)
+			rest := recs[i:]
+			if len(rest) > maxSyslogBacklog {
+				rest = rest[len(rest)-maxSyslogBacklog:]
+			}
+			h.mu.Lock()
+			h.syslogBacklog = append(rest, h.syslogBacklog...)
+			h.mu.Unlock()
 			return
 		}
 	}
 }
+
+// maxSyslogBacklog is how many firewall records wait while Overseer is away.
+const maxSyslogBacklog = 20000
 
 // MetricsRecord is one sample in the shape Overseer's telemetry takes.
 func MetricsRecord(machine string, s db.Sample) map[string]any {

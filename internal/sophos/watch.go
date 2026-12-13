@@ -304,7 +304,15 @@ func (p *Prober) Look(ctx context.Context) report.Plugin {
 	if h != nil {
 		healthFindings(*h, c, lim, now, add, out.Metrics)
 	}
-	sort.Slice(out.Problems, func(i, j int) bool { return out.Problems[i].Key < out.Problems[j].Key })
+	sort.SliceStable(out.Problems, func(i, j int) bool { return out.Problems[i].Key < out.Problems[j].Key })
+	// Two tunnels or ports with the same name must not open the same problem twice.
+	var dedup []report.Finding
+	for i, f := range out.Problems {
+		if i == 0 || f.Key != out.Problems[i-1].Key {
+			dedup = append(dedup, f)
+		}
+	}
+	out.Problems = dedup
 	return out
 }
 

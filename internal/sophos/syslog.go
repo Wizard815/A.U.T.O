@@ -45,7 +45,7 @@ var sevNames = map[string]int{"emergency": 0, "emerg": 0, "alert": 1, "critical"
 // or log_component, which aren't Sophos logs.
 func Parse(raw string, now time.Time) (Line, bool) {
 	f := map[string]string{}
-	for _, m := range kv.FindAllStringSubmatch(raw, 60) {
+	for _, m := range kv.FindAllStringSubmatch(raw, 300) {
 		v := m[3]
 		if strings.HasPrefix(m[0][len(m[1])+1:], `"`) {
 			v = strings.ReplaceAll(m[2], `\"`, `"`)
@@ -72,12 +72,25 @@ func Parse(raw string, now time.Time) (Line, bool) {
 	} else if n, err := strconv.Atoi(first(f["severity"], f["priority"])); err == nil && n >= 0 && n <= 7 {
 		l.Severity = n
 	}
-	if t, err := time.Parse(time.RFC3339, f["timestamp"]); err == nil {
+	if t, ok := parseStamp(f["timestamp"]); ok {
 		l.At = t
 	} else if t, err := time.ParseInLocation("2006-01-02 15:04:05", f["date"]+" "+f["time"], time.Local); err == nil {
 		l.At = t
 	}
+	if d := l.At.Sub(now); d > 24*time.Hour || d < -24*time.Hour {
+		l.At = now // a firewall clock that's far off: trust ours
+	}
 	return l, true
+}
+
+// parseStamp reads SFOS's timestamp, which may carry "-0500" instead of "-05:00".
+func parseStamp(s string) (time.Time, bool) {
+	for _, f := range []string{time.RFC3339Nano, "2006-01-02T15:04:05-0700", "2006-01-02T15:04:05.999999999-0700", "2006-01-02 15:04:05"} {
+		if t, err := time.Parse(f, s); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }
 
 func first(s ...string) string {
@@ -229,6 +242,14 @@ type Watch struct {
 // MaxNotable is how many notable lines wait for Overseer at once.
 const MaxNotable = 2000
 
+// maxTracked caps how many addresses each pattern remembers, so a spray
+// from thousands of addresses can't grow memory without end.
+const maxTracked = 5000
+
+// maxEach is how many findings of one kind (one per address) show before
+// they fold into one "N addresses" finding.
+const maxEach = 5
+
 func NewWatch(name string, lim Limits, now time.Time) *Watch {
 	return &Watch{Name: name, Limits: lim.fill(), started: now, counts: map[string]int{}, gwDown: map[string]hit{}, vpnDown: map[string]hit{},
 		hits: map[string][]hit{}, denies: map[string][]time.Time{}, loginBad: map[string][]time.Time{}, admins: map[string]bool{}}
@@ -296,14 +317,16 @@ func (w *Watch) Add(l Line, now time.Time) {
 			w.add("ips:inbound", hit{at: now, sev: report.Warn, sum: "IPS hits from the internet", ev: line(l)})
 		}
 	case KDenied:
-		if Home(l.Src) {
+		if _, ok := w.denies[l.Src]; Home(l.Src) && (ok || len(w.denies) < maxTracked) {
 			w.denies[l.Src] = append(trimTimes(w.denies[l.Src], now, 5*time.Minute), now)
 		}
 	case KLoginFailed:
 		src := first(l.Src, "unknown")
-		w.loginBad[src] = append(trimTimes(w.loginBad[src], now, 15*time.Minute), now)
+		if _, ok := w.loginBad[src]; ok || len(w.loginBad) < maxTracked {
+			w.loginBad[src] = append(trimTimes(w.loginBad[src], now, 15*time.Minute), now)
+		}
 	case KAdminLogin:
-		if l.Src != "" && !w.admins[l.Src] {
+		if l.Src != "" && !w.admins[l.Src] && len(w.admins) < maxTracked {
 			w.admins[l.Src] = true
 			sev := report.Info
 			if !Home(l.Src) {
@@ -323,6 +346,9 @@ func (w *Watch) Add(l Line, now time.Time) {
 }
 
 func (w *Watch) add(key string, h hit) {
+	if _, ok := w.hits[key]; !ok && len(w.hits) >= maxTracked {
+		return
+	}
 	hs := append(w.hits[key], h)
 	if len(hs) > 20 {
 		hs = hs[len(hs)-20:]
@@ -437,7 +463,43 @@ func (w *Watch) Findings(now time.Time) []report.Finding {
 				Summary: fmt.Sprintf("%s: %d failed sign-ins from %s in 15 minutes", w.Name, len(ts), src)})
 		}
 	}
+	out = fold(out, pre, w.Name)
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+// fold turns more than maxEach per-address findings of one kind into one,
+// so a spray from many addresses is one problem, not hundreds.
+func fold(fs []report.Finding, pre, name string) []report.Finding {
+	words := map[string]string{"logins": "addresses guessing sign-ins", "denies": "home devices being blocked a lot",
+		"threat": "devices reaching for known-bad places", "ips": "home devices setting off the IPS", "admin": "new admin sign-in addresses"}
+	groups := map[string][]report.Finding{}
+	var out []report.Finding
+	for _, f := range fs {
+		cat := strings.SplitN(strings.TrimPrefix(f.Key, pre), ":", 2)[0]
+		if _, ok := words[cat]; ok {
+			groups[cat] = append(groups[cat], f)
+			continue
+		}
+		out = append(out, f)
+	}
+	for cat, g := range groups {
+		if len(g) <= maxEach {
+			out = append(out, g...)
+			continue
+		}
+		sort.Slice(g, func(i, j int) bool { return severity(g[i].Severity) > severity(g[j].Severity) })
+		var ev []string
+		for i, f := range g {
+			if i == 10 {
+				ev = append(ev, fmt.Sprintf("and %d more", len(g)-10))
+				break
+			}
+			ev = append(ev, strings.TrimPrefix(f.Summary, name+": "))
+		}
+		out = append(out, report.Finding{Key: pre + cat + ":many", Check: "firewall", Severity: g[0].Severity,
+			Summary: fmt.Sprintf("%s: %d %s", name, len(g), words[cat]), Evidence: strings.Join(ev, "; ")})
+	}
 	return out
 }
 

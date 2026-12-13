@@ -161,3 +161,93 @@ func TestHub_SyslogLinesNeverShareAnID(t *testing.T) {
 		t.Fatalf("want 6 lines, got %d", len(ids))
 	}
 }
+
+func TestHub_SyslogIPv6RefusedTCPAndFlood(t *testing.T) {
+	v6 := netip.MustParseAddr("::1")
+	l, _ := net.Listen("tcp", "[::1]:0")
+	if l == nil {
+		t.Skip("no IPv6 loopback")
+	}
+	addr := l.Addr().String()
+	l.Close()
+	s := &Syslog{Addr: addr, From: map[netip.Addr]string{v6: "fw"}, MaxPerSec: 50}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.Serve(ctx, t.Logf)
+	time.Sleep(100 * time.Millisecond)
+	f := sophos.NewFake()
+	u, err := net.Dial("udp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Several lines in one datagram, and a flood past MaxPerSec.
+	fmt.Fprint(u, f.Line("gateway_down", "", time.Now())+"\n"+f.Line("atp", "fd00::44", time.Now())+"\r\n")
+	for i := 0; i < 500; i++ {
+		fmt.Fprint(u, f.Line("allowed", "fd00::44", time.Now()))
+	}
+	u.Close()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) && len(s.Findings("fw")) < 2 {
+		time.Sleep(20 * time.Millisecond)
+	}
+	keys := map[string]bool{}
+	for _, f := range s.Findings("fw") {
+		keys[f.Key] = true
+	}
+	if !keys["sophos:fw:gateway:WAN_GW"] || !keys["sophos:fw:threat:fd00::44"] {
+		t.Fatalf("IPv6 source lines missing: %v", keys)
+	}
+	time.Sleep(200 * time.Millisecond)
+	s.mu.Lock()
+	skipped := s.skipped["fw"]
+	s.mu.Unlock()
+	if skipped == 0 {
+		t.Fatal("a flood past MaxPerSec should be skipped, not parsed")
+	}
+}
+
+func TestHub_SyslogTCPFromStrangerIsClosed(t *testing.T) {
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	addr := l.Addr().String()
+	l.Close()
+	s := &Syslog{Addr: addr, From: map[netip.Addr]string{fw: "fw"}} // 127.0.0.1 not listed
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.Serve(ctx, t.Logf)
+	time.Sleep(100 * time.Millisecond)
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := c.Read(make([]byte, 1)); err == nil {
+		t.Fatal("connection from an unlisted address stayed open")
+	}
+	s.mu.Lock()
+	refused := s.refused
+	s.mu.Unlock()
+	if refused == 0 {
+		t.Fatal("refusal not counted")
+	}
+}
+
+func TestHub_SyslogWaitsForOverseer(t *testing.T) {
+	r := newRig(t)
+	s := &Syslog{From: map[netip.Addr]string{fw: "fellaswall"}}
+	r.h.Syslog = s
+	f := sophos.NewFake()
+	good := r.h.Set.Overseer.Token
+	r.h.Set.Overseer.Token = "wrong" // Overseer refuses: as good as down
+	s.Handle(fw, f.Line("gateway_down", "", time.Now()))
+	r.h.pushSyslog(r.ctx)
+	if r.ov.Kinds()["firewall"] != 0 {
+		t.Fatal("nothing should have landed")
+	}
+	r.h.Set.Overseer.Token = good
+	s.Handle(fw, f.Line("atp", "192.168.20.44", time.Now()))
+	r.h.pushSyslog(r.ctx)
+	if n := r.ov.Kinds()["firewall"]; n != 2 {
+		t.Fatalf("the missed line should come with the new one: %d firewall records", n)
+	}
+}

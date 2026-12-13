@@ -57,6 +57,8 @@ type Hub struct {
 	waiting map[string]chan report.Result // job id -> a look someone waits on
 	joins   map[string][]time.Time        // join tries per address
 	busy    map[int64]bool                // incidents the chat model is on
+	// syslogBacklog is firewall records Overseer didn't take yet.
+	syslogBacklog []map[string]any
 }
 
 func New(d *db.DB, b *brain.Brain, s Settings, l *log.Logger) *Hub {
