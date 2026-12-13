@@ -136,3 +136,28 @@ func TestHub_SyslogServesUDPAndTCP(t *testing.T) {
 	}
 	t.Fatalf("not all lines arrived: %+v", s.Findings("fw"))
 }
+
+func TestHub_SyslogLinesNeverShareAnID(t *testing.T) {
+	s := &Syslog{From: map[netip.Addr]string{fw: "fellaswall"}}
+	f := sophos.NewFake()
+	at := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	ids := map[string]bool{}
+	for round := 0; round < 2; round++ {
+		for i := 0; i < 3; i++ {
+			s.Handle(fw, f.Line("login_failed", "45.95.1.2", at)) // same second, same text
+		}
+		for _, r := range s.Records() {
+			if r["kind"] != "firewall" {
+				continue
+			}
+			id := r["id"].(string)
+			if ids[id] {
+				t.Fatalf("id %s sent twice: Overseer would keep only one", id)
+			}
+			ids[id] = true
+		}
+	}
+	if len(ids) != 6 {
+		t.Fatalf("want 6 lines, got %d", len(ids))
+	}
+}

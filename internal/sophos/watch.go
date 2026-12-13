@@ -273,6 +273,9 @@ func (p *Prober) Look(ctx context.Context) report.Plugin {
 	if h != nil {
 		for _, pt := range h.Ports {
 			n := strings.ToLower(pt.Name)
+			if !wan[n] && wan[strings.ToLower(pt.Alias)] {
+				n = strings.ToLower(pt.Alias)
+			}
 			if !wan[n] || !pt.HasState {
 				continue
 			}

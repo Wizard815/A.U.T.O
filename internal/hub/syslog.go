@@ -40,6 +40,8 @@ type Syslog struct {
 	secAt   int64
 	skipped map[string]int
 	refused int
+	seq     uint64 // numbers the lines sent to Overseer, so two alike never share an id
+	startNs int64
 	// Key makes user-name pseudonyms; keep it the same across restarts.
 	Key []byte
 	now func() time.Time
@@ -85,6 +87,7 @@ func (s *Syslog) init() {
 		s.MaxPerSec = 2000
 	}
 	s.watches, s.second, s.skipped = map[string]*sophos.Watch{}, map[string]int{}, map[string]int{}
+	s.startNs = s.now().UnixNano()
 	seen := map[string]bool{}
 	for _, name := range s.From {
 		if !seen[name] {
@@ -188,7 +191,7 @@ func (s *Syslog) Records() []map[string]any {
 			samples = append(samples, map[string]any{"name": "sophos_log_age_s", "labels": l, "value": int(now.Sub(last).Seconds())})
 		}
 		recs = append(recs, map[string]any{"id": "sophos-" + name + "-" + ts, "ts": ts, "kind": "metrics", "data": map[string]any{"samples": samples}})
-		for i, ln := range lines {
+		for _, ln := range lines {
 			msg := ln.Message
 			user := ""
 			if ln.User != "" {
@@ -201,7 +204,11 @@ func (s *Syslog) Records() []map[string]any {
 					text += " " + p[0] + "=" + p[1]
 				}
 			}
-			recs = append(recs, map[string]any{"id": fmt.Sprintf("sophos-%s-%d-%d", name, ln.At.UnixNano(), i), "ts": ln.At.UTC().Format(time.RFC3339),
+			s.mu.Lock()
+			s.seq++
+			id := fmt.Sprintf("sophos-%s-%d-%d", name, s.startNs, s.seq)
+			s.mu.Unlock()
+			recs = append(recs, map[string]any{"id": id, "ts": ln.At.UTC().Format(time.RFC3339),
 				"kind": "firewall", "text": text, "data": map[string]any{"firewall": name, "kind": sophos.Kind(ln), "log_type": ln.Type,
 					"log_component": ln.Component, "log_subtype": ln.Subtype, "severity": ln.Severity, "src_ip": ln.Src, "dst_ip": ln.Dst, "user": user}})
 		}

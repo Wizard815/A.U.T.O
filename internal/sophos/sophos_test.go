@@ -245,3 +245,25 @@ func TestSophos_SilentFirewall(t *testing.T) {
 		t.Fatalf("want silent, got %+v", fs)
 	}
 }
+
+func TestSophos_WANFoundByIfNameToo(t *testing.T) {
+	f := NewFake()
+	f.WANDown = true
+	srv := httptest.NewTLSServer(f)
+	defer srv.Close()
+	p := probeOf(t, f, srv, func(c *Config) { c.URL = ""; c.WAN = []string{"Port10"} })
+	p.Dial = func() (SNMP, error) {
+		s, _ := f.SNMP()
+		m := s.(MapSNMP)
+		for k, v := range m {
+			if idx, ok := strings.CutPrefix(k, oidIfDescr+"."); ok {
+				m[oidIfName+"."+idx] = v
+				m[k] = "Intel 82574L " + str(v) // a long description, the port name only in ifName
+			}
+		}
+		return m, nil
+	}
+	if k := keys(p.Look(context.Background())); k["wan:port10"].Severity != report.Crit {
+		t.Fatalf("WAN by ifName not found: %+v", k)
+	}
+}

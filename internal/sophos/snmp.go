@@ -173,6 +173,7 @@ var (
 
 	// IF-MIB: the real link state of each port.
 	oidIfDescr = "1.3.6.1.2.1.2.2.1.2"
+	oidIfName  = "1.3.6.1.2.1.31.1.1.1.1" // ifXTable; some agents put the short port name only here
 	oidIfAdmin = "1.3.6.1.2.1.2.2.1.7"
 	oidIfOper  = "1.3.6.1.2.1.2.2.1.8"
 )
@@ -202,7 +203,8 @@ type Tunnel struct {
 }
 
 type Port struct {
-	Name     string
+	Name     string // ifName when the agent has it, else ifDescr
+	Alias    string // ifDescr when Name came from ifName
 	AdminUp  bool
 	OperUp   bool
 	HasState bool
@@ -260,11 +262,16 @@ func ReadHealth(s SNMP) (Health, error) {
 		h.Tunnels = tunnels(t)
 	}
 	if d, err := s.Walk(oidIfDescr); err == nil {
+		names, _ := s.Walk(oidIfName)
 		ad, _ := s.Walk(oidIfAdmin)
 		op, _ := s.Walk(oidIfOper)
 		for oid, name := range d {
 			idx := strings.TrimPrefix(oid, oidIfDescr+".")
 			p := Port{Name: str(name)}
+			if n := str(names[oidIfName+"."+idx]); n != "" {
+				p.Alias = p.Name
+				p.Name = n
+			}
 			a, okA := ad[oidIfAdmin+"."+idx]
 			o, okO := op[oidIfOper+"."+idx]
 			p.HasState = okA && okO
