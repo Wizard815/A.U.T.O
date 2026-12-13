@@ -251,3 +251,39 @@ func TestHub_SyslogWaitsForOverseer(t *testing.T) {
 		t.Fatalf("the missed line should come with the new one: %d firewall records", n)
 	}
 }
+
+func TestHub_FirewallProblemsGetNoFixes(t *testing.T) {
+	r := newRig(t)
+	r.h.Syslog = &Syslog{From: map[netip.Addr]string{fw: "fellaswall"}}
+	f := sophos.NewFake()
+	a := r.agent("once", &agentd.Config{Sophos: []sophos.Config{{Name: "fellaswall"}},
+		Actions: agentd.ActionConfig{RestartService: []string{"sshd"}, Reboot: true}}, func() report.Snapshot { return base("unraid") })
+	r.h.Syslog.Handle(fw, f.Line("gateway_down", "", time.Now()))
+	a.Round(r.ctx)
+	m := r.machineOf(a)
+	var inc int64
+	r.wait("an incident for the gateway", func() bool {
+		fs, _ := r.h.DB.OpenFindings(r.ctx, m.ID)
+		for _, f := range fs {
+			if f.Key == "sophos:fellaswall:gateway:WAN_GW" && f.Incident > 0 {
+				inc = f.Incident
+				return true
+			}
+		}
+		return false
+	})
+	if fs, _ := r.h.DB.OpenFindings(r.ctx, m.ID); len(fixesFor(m, fs[0])) != 0 {
+		t.Fatal("a firewall finding was offered the machine's fixes")
+	}
+	if _, err := r.h.proposal(r.ctx, m.ID, inc, "reboot", "", "the firewall is down", LayerChat); err == nil || !strings.Contains(err.Error(), "look-only") {
+		t.Fatalf("a fix for a firewall incident should be refused, got %v", err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if ps, _ := r.h.DB.Proposals(r.ctx, "waiting", 10); len(ps) != 0 {
+		t.Fatalf("proposals for a firewall problem: %+v", ps)
+	}
+	// Plugin findings from the agent's watch count too.
+	if !firewallFinding("plugin", "plugin:sophos-fellaswall:wan:port10") || firewallFinding("plugin", "plugin:amdgpu:gpu0-hot") {
+		t.Fatal("firewallFinding misreads plugin keys")
+	}
+}

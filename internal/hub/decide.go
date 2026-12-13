@@ -37,6 +37,9 @@ func (h *Hub) decider(ctx context.Context) {
 // fixesFor is what a finding suggests that the machine actually allows.
 func fixesFor(m *db.Machine, f db.Finding) []report.Fix {
 	var out []report.Fix
+	if firewallFinding(f.Check, f.Key) {
+		return nil // firewalls are look-only: nothing on the watching machine fixes them
+	}
 	for _, fx := range f.Fixes {
 		if agentd.Looks[fx.Action] {
 			continue
@@ -100,6 +103,12 @@ func (h *Hub) decide(ctx context.Context, id int64) {
 		}
 	}
 	h.apply(ctx, m, f, layer, model, d)
+}
+
+// firewallFinding is a problem about a Sophos firewall: from its syslog
+// (check "firewall") or from the agent's watch (plugin sophos-<name>).
+func firewallFinding(check, key string) bool {
+	return check == "firewall" || strings.HasPrefix(key, "plugin:sophos-")
 }
 
 // lastFix finds the fix a remembered decision used, if still allowed.
@@ -221,6 +230,9 @@ func (h *Hub) investigate(ctx context.Context, id int64) {
 	if len(fixes) > 0 {
 		t.Fixes = "- " + strings.Join(fixes, "\n- ")
 	}
+	if f, err := h.DB.Finding(ctx, inc.Finding); err == nil && firewallFinding(f.Check, f.Key) {
+		t.Fixes = "none: this is the house firewall, which A.U.T.O only watches. Explain what to check on the firewall's web console instead."
+	}
 	for _, msg := range inc.Messages {
 		if msg.Role != "tool" {
 			t.Said = append(t.Said, brain.Said{Role: msg.Role, Content: msg.Content})
@@ -329,6 +341,9 @@ func (h *Hub) proposal(ctx context.Context, machine string, incident int64, acti
 	var finding int64
 	if inc, err := h.DB.Incident(ctx, incident); err == nil && inc.Machine == m.ID {
 		finding = inc.Finding
+		if f, err := h.DB.Finding(ctx, finding); err == nil && firewallFinding(f.Check, f.Key) {
+			return db.Proposal{}, fmt.Errorf("the firewall is look-only: A.U.T.O offers no fixes for it; say what to check on its web console instead")
+		}
 	} else {
 		incident = 0
 	}
