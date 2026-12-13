@@ -407,3 +407,29 @@ func TestSophos_SNMPDeadAPIAlive(t *testing.T) {
 		t.Fatalf("want only an snmp warning: %+v", k)
 	}
 }
+
+func TestSophos_FailedLookIsNotCached(t *testing.T) {
+	f := NewFake()
+	srv := httptest.NewTLSServer(f)
+	defer srv.Close()
+	p := probeOf(t, f, srv, func(c *Config) { c.Every = time.Hour })
+	dead := true
+	p.Dial = func() (SNMP, error) {
+		if dead {
+			return nil, fmt.Errorf("snmp: request timeout")
+		}
+		return f.SNMP()
+	}
+	if _, ok := keys(p.Result(context.Background()))["snmp"]; !ok {
+		t.Fatal("want an snmp problem")
+	}
+	dead = false
+	if k := keys(p.Result(context.Background())); len(k) != 0 {
+		t.Fatalf("a failed look was served from the cache: %+v", k)
+	}
+	calls := f.Calls
+	p.Result(context.Background())
+	if f.Calls != calls {
+		t.Fatal("a good look should be cached for Every")
+	}
+}

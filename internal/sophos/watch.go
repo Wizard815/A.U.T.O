@@ -162,11 +162,23 @@ func (p *Prober) Result(ctx context.Context) report.Plugin {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !p.last.At.IsZero() && p.now().Sub(p.last.At) < every {
+	if !p.last.At.IsZero() && p.now().Sub(p.last.At) < every && !unreachable(p.last) {
 		return p.last
 	}
 	p.last = p.Look(ctx)
 	return p.last
+}
+
+// unreachable says the last look couldn't reach the API or SNMP. Such a
+// look isn't kept: the next round looks again, so "sustain 2" means two
+// failed looks in a row, not one failed look repeated from the cache.
+func unreachable(r report.Plugin) bool {
+	for _, f := range r.Problems {
+		if f.Key == "down" || f.Key == "api" || f.Key == "snmp" {
+			return true
+		}
+	}
+	return false
 }
 
 // Look reads the firewall now.
