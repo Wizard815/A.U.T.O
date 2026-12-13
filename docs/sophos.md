@@ -172,3 +172,21 @@ pattern remembers at most 5,000 addresses.
   see that number grow.
 - SFOS versions: written against the published SFOS MIB and API (SFOS 19 to
   22). A VM reports no CPU temperature.
+
+## Testing with a real SNMP agent
+
+`internal/sophos/testdata/snmpd/` has a net-snmp config and a `pass` script
+that serve the SFOS values a broken firewall would (memory 93%, IPS dead, a
+tunnel down, a subscription ending soon). With `snmpd` installed:
+
+```sh
+cd internal/sophos/testdata/snmpd
+sed "s#PASS_SCRIPT#$PWD/pass.py#" snmpd.conf > /tmp/snmpd.conf
+sudo snmpd -f -Lo -C -c /tmp/snmpd.conf &
+SOPHOS_SNMPD=127.0.0.1:16161 go test ./internal/sophos -run RealSNMP
+```
+
+It checks v2c and v3 (SHA-256, AES) through the real gosnmp code, and
+snmpd's own IF-MIB for port link state (`wan: [lo]`). Without
+`SOPHOS_SNMPD` the test is skipped. Syslog can be sent with `logger`:
+`logger -n 127.0.0.1 -P 5140 -d 'log_type="Event" log_component="Gateway" message="Gateway WAN_GW is Down"'` (`-T` for TCP).
