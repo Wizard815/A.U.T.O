@@ -1,0 +1,29 @@
+# The relay for Spare Key (docs/spare-key.md). It only holds sealed messages for a week.
+# Nothing is published to the LAN: the reverse proxy reaches it over its own network.
+services:
+  sparekey-relay:
+    image: binwiederhier/ntfy:v2.38.4
+    container_name: sparekey-relay
+    command: serve
+    user: "1000:1000"
+    environment:
+      NTFY_BASE_URL: ${RELAY_BASE_URL:?set it, for example https://fmd.example.com}
+      NTFY_LISTEN_HTTP: ":8080"
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_CACHE_FILE: /data/cache.db
+      NTFY_CACHE_DURATION: 168h
+      NTFY_MESSAGE_SIZE_LIMIT: "2048"
+      NTFY_GLOBAL_TOPIC_LIMIT: "50"
+      NTFY_WEB_ROOT: disable
+    volumes:
+      - ./data:/data # must be owned by uid 1000
+    networks: [proxy]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    mem_limit: 128m
+    restart: unless-stopped
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxynat}
