@@ -40,15 +40,19 @@ general ntfy server.
 
 ## Set up the tablet
 
-Do this right after a reset, before any account is added. Android refuses it afterwards.
+Do this right after a factory reset, in this order, before any account, PIN or pattern is added:
 
-1. Set a PIN.
-2. Install the signed `SpareKey.apk`.
-3. With USB debugging on: `adb shell dpm set-device-owner house.sparekey/.Admin`
+1. Install the signed `SpareKey.apk`.
+2. With USB debugging on: `adb shell dpm set-device-owner house.sparekey/.Admin`
+3. Now set a PIN.
 4. Open Spare Key, tap **Protect this device**, enter the relay address, and save the phrase.
 5. Enter the PIN when Android asks. That switches the spare key on.
 6. Test it before you rely on it: set a new PIN from your phone, restart the tablet, and test again.
 7. Turn USB debugging off.
+
+The order matters. When a device has a PIN and no device owner, Android 14 switches reset tokens
+off for good. Making Spare Key device owner later still works, but it can't store its spare key.
+Only another factory reset fixes that.
 
 ## Lost tablet, in order
 

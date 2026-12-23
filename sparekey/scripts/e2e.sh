@@ -16,9 +16,10 @@ kick() { sh "am broadcast --receiver-foreground -n $app/.TestSetup --es do netwo
 
 setup() {
   $adb install -r app/build/outputs/apk/debug/app-debug.apk | tail -1
-  sh "locksettings set-pin 135790"; check "the first PIN works" "$(pin_is 135790)" 1
+  # In this order: with a PIN and no device owner, Android switches reset tokens off until a factory reset.
   sh "dpm set-device-owner $app/.Admin"
-  python3 scripts/protect.py $relay 135790 || fails=1 # taps through the real screens, saves the phrase
+  sh "locksettings set-pin 135790"; check "the first PIN works" "$(pin_is 135790)" 1
+  python3 scripts/protect.py $relay 135790 || exit 1 # taps through the real screens, saves the phrase
   # The phrase and the reset token must not be on the device, even for root.
   phrase=$(cat /tmp/sparekey-phrase); $adb root >/dev/null; sleep 3; $adb wait-for-device
   check "the phrase isn't saved on the device" "$(sh "grep -rl -e $phrase -e ${phrase//-/} /data/user/0/$app /data/user_de/0/$app" | wc -l)" 0

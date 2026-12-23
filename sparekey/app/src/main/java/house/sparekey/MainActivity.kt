@@ -78,7 +78,7 @@ class MainActivity : Activity() {
         if (!isOwner(this)) {
             text("Android only lets a “device owner” app set a new PIN. Connect this device to a computer with USB debugging on, and run:")
             text("adb shell dpm set-device-owner house.sparekey/.Admin", mono = true)
-            text("Android refuses while any account is signed in on the device, so do it right after a reset. Then open this page again.")
+            text("Android refuses while any account is signed in on the device, so do it right after a reset, before you set a PIN. Then open this page again.")
             button("Back") { home() }
             return
         }
@@ -116,7 +116,7 @@ class MainActivity : Activity() {
     private fun confirmPin() {
         val clean = Phrase.clean(phrase!!)!!
         val set = try { policy(this).setResetPasswordToken(admin(this), Phrase.token(clean)) } catch (e: Exception) { false }
-        if (!set) { text("This device can't store a spare key, so remote unlock won't work on it.", live = true); return }
+        if (!set) { text("Android won't store a spare key on this device. That happens when it had a PIN before Spare Key became device owner. Only a factory reset brings it back: after it, run the device owner command first, then set the PIN.", live = true); return }
         if (policy(this).isResetPasswordTokenActive(admin(this))) return finishSetup()
         @Suppress("DEPRECATION")
         val i = getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent("Spare Key", "Enter this device's PIN to switch the spare key on")
