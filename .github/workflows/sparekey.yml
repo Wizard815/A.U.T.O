@@ -10,7 +10,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
+    env:
+      ANDROID_AVD_HOME: /tmp/avd # avdmanager and the emulator disagree on the default folder
     defaults:
       run:
         working-directory: sparekey
@@ -26,6 +28,7 @@ jobs:
           S=$ANDROID_HOME/cmdline-tools/latest/bin
           img="system-images;android-34;default;x86_64"
           yes | $S/sdkmanager "$img" emulator platform-tools > /dev/null
+          mkdir -p $ANDROID_AVD_HOME
           echo no | $S/avdmanager create avd -n t -k "$img" -d pixel_5
           nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emu.log 2>&1 &
           docker run -d --name relay --network host binwiederhier/ntfy:v2.38.4 serve --listen-http :8090 --cache-file /tmp/c.db --cache-duration 168h
@@ -35,4 +38,4 @@ jobs:
       - name: End to end
         run: ADB=$ANDROID_HOME/platform-tools/adb timeout 1200 bash scripts/e2e.sh
       - if: failure()
-        run: tail -20 /tmp/emu.log; $ANDROID_HOME/platform-tools/adb logcat -d | grep -E 'SpareKey|AndroidRuntime' | tail -60
+        run: tail -20 /tmp/emu.log; timeout 30 $ANDROID_HOME/platform-tools/adb logcat -d | grep -E 'SpareKey|AndroidRuntime' | tail -60
