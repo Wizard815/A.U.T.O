@@ -46,9 +46,12 @@ echo "--- running device"; unlock 135790 "482913"
 echo "--- after a restart, no PIN typed"; reboot
 check "storage is still locked" "$(state)" "state=RUNNING_LOCKED"
 unlock 482913 "blue-Horse7"
-# The reset only changes the PIN. Someone still types it on the lock screen, and that has to open the storage too.
-check "storage stays locked until it's typed" "$(state)" "state=RUNNING_LOCKED"
-sh "input keyevent 224; sleep 1; input keyevent 82; sleep 3; input text blue-Horse7; sleep 1; input keyevent 66" >/dev/null
+# Android opens the storage a moment after the reset. The screen must stay locked until someone types the new PIN.
 for _ in $(seq 20); do [ "$(state)" = "state=RUNNING_UNLOCKED" ] && break; sleep 3; done
-check "typing the new PIN opens the storage" "$(state)" "state=RUNNING_UNLOCKED"
+check "storage opens with the new PIN" "$(state)" "state=RUNNING_UNLOCKED"
+screen_locked() { sh "dumpsys activity activities" | grep -m1 -oi 'KeyguardShowing=[a-z]*' | cut -d= -f2; }
+check "the screen is still locked" "$(screen_locked)" true
+sh "input keyevent 224; sleep 1; input keyevent 82; sleep 3; input text blue-Horse7; sleep 1; input keyevent 66" >/dev/null
+for _ in $(seq 20); do [ "$(screen_locked)" = false ] && break; sleep 3; done
+check "typing the new PIN unlocks the screen" "$(screen_locked)" false
 exit $fails
