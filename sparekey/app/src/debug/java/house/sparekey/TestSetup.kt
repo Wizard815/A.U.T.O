@@ -24,6 +24,7 @@ class TestSetup : BroadcastReceiver() {
                     } catch (e: Exception) { say("send failed $e") } finally { done.finish() }
                 }
             }
+            "network" -> Listener.job(c) // the same job a new network starts
             "replies" -> {
                 val done = goAsync()
                 thread {

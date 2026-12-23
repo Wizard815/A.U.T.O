@@ -10,8 +10,9 @@ last() { $adb logcat -d -s SpareKeyTest SpareKey | tr -d '\r' | grep -E "$1" | t
 wait_log() { for _ in $(seq "${2:-60}"); do last "$1" | grep . && return 0; sleep 2; done; return 1; }
 do_() { $adb logcat -c; sh "am broadcast --receiver-foreground -n $app/.TestSetup $*" >/dev/null; }
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1 (wanted '$3', got '$2')"; fails=1; fi; }
-pin_is() { sh "locksettings verify --old $1" | grep -c "verified successfully"; }
-kick() { sh "cmd jobscheduler run -f $app 1" >/dev/null; } # what a new network would do
+pin_is() { out=$(sh "locksettings verify --old $1"); echo "      verify $1: $out" >&2; echo "$out" | grep -c "verified successfully"; }
+# What a new network would do. The job is gone once it has run, so it has to be scheduled again, not only forced.
+kick() { sh "am broadcast --receiver-foreground -n $app/.TestSetup --es do network" >/dev/null; }
 
 setup() {
   $adb install -r app/build/outputs/apk/debug/app-debug.apk | tail -1
@@ -24,9 +25,10 @@ setup() {
 }
 unlock() { # old PIN, new PIN
   phrase=$(cat /tmp/sparekey-phrase)
+  $adb logcat -d -s SpareKey AndroidRuntime | tail -5 # what it did by itself so far
   do_ "--es do send --es server $relay --es phrase $phrase --es pin $2"; wait_log 'sent|failed'
   # The device may already have picked it up by itself; if not, do what a new network would.
-  wait_log 'new PIN command' 5 || { kick; wait_log 'new PIN command'; }
+  wait_log 'new PIN command' 5 || { kick; wait_log 'new PIN command' || $adb logcat -d | grep -iE 'sparekey|ResetPassword|LockSettings' | tail -30; }
   check "the new PIN works" "$(pin_is "$2")" 1
   check "the old PIN doesn't" "$(pin_is "$1")" 0
   do_ "--es do replies --es server $relay --es phrase $phrase"; check "the other device hears back" "$(wait_log 'replies' | grep -c 'ok=true')" 1
