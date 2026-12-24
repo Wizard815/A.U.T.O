@@ -62,6 +62,7 @@ Open http://127.0.0.1:9940 and sign in as `wizard` with the password `password-w
 - [docs/plugins.md](docs/plugins.md): your own checks (GPU, ZFS, UPS examples)
 - [docs/sophos.md](docs/sophos.md): watching a Sophos firewall (read-only API, SNMP, syslog)
 - [docs/live-stick.md](docs/live-stick.md): the USB stick, wired and phone networking, no-network QR codes
+- [docs/spare-key.md](docs/spare-key.md): Spare Key, a separate Android app that sets a new PIN on a locked device
 - [docs/models.md](docs/models.md): choosing the decision and chat models in Argos
 - [docs/integrations.md](docs/integrations.md): Overseer (numbers, decisions, timeline), Hermes Studio (MCP), DASH, Grafana, ntfy
 - [docs/gateway.md](docs/gateway.md): the run gateway (start, follow, stop runs with a key); T.I.T.A.N's A.U.T.O section uses it

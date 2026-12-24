@@ -16,6 +16,7 @@ A.U.T.O (Autonomous Upkeep & Troubleshooting Officer) is Wizard's own multi-mach
 | `internal/sophos` | Sophos firewall watch: read-only XML API, SNMP, syslog parser and log findings, the fake firewall ([docs/sophos.md](docs/sophos.md)); the hub's listener is `internal/hub/syslog.go` |
 | `internal/hub/brain` | decision model + chat model (via Argos) |
 | `internal/fakes` | fake Argos and Overseer for tests and `demo/` |
+| `sparekey/` | Spare Key: a separate Android app that sets a new PIN on a locked device ([docs/spare-key.md](docs/spare-key.md)); `cd sparekey && ./gradlew testDebugUnitTest lintDebug`, then `scripts/e2e.sh` on an emulator |
 | `live/`, `scripts/build-live.sh` | the USB stick image |
 
 ## Rules
@@ -31,6 +32,7 @@ A.U.T.O (Autonomous Upkeep & Troubleshooting Officer) is Wizard's own multi-mach
 - **The run gateway adds no powers.** Its `fix` op is a proposal that waits for Wizard's Yes; only a key with the `approve` scope (T.I.T.A.N's owner-only A.U.T.O section) may answer it, and the answer goes through `Answer` like the page's button. Keep `internal/gateway` identical across the three apps.
 - **Firewalls are look-only.** `internal/sophos` sends only `<Get>` for the tags in `readTags`; no fix ever targets a firewall. Syslog is taken only from `AUTO_SYSLOG_FROM`, and user names leave for Overseer as pseudonyms.
 - **Overseer is push only.** Never make Overseer call the hub.
+- **Spare Key stays apart from the hub and agent.** The protected device never stores the reset token or the phrase, the relay sees only sealed text, a command runs once, and it does nothing but set a PIN. The debug-only `TestSetup` never goes in a release build.
 - Secrets in env vars only. Dependencies pinned, at least two weeks old.
 - New behaviour gets a test (`go test ./...`), security rules especially. Test names: `TestHub_*`, `TestRunner_*`, `TestAgent_*`, `TestRules_*`, `TestProbe_*`, `TestOffline_*`, `TestConfig_*`, `TestGateway_*`, `TestSophos_*`.
 - Run `gofmt -w .` before committing.
