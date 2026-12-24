@@ -36,3 +36,5 @@ A.U.T.O (Autonomous Upkeep & Troubleshooting Officer) is Wizard's own multi-mach
 - Secrets in env vars only. Dependencies pinned, at least two weeks old.
 - New behaviour gets a test (`go test ./...`), security rules especially. Test names: `TestHub_*`, `TestRunner_*`, `TestAgent_*`, `TestRules_*`, `TestProbe_*`, `TestOffline_*`, `TestConfig_*`, `TestGateway_*`, `TestSophos_*`.
 - Run `gofmt -w .` before committing.
+
+Where the work stands and what is next (2026-12-24): [HANDOFF.md](HANDOFF.md).
