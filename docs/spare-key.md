@@ -51,7 +51,7 @@ Do this right after a factory reset, in this order, before any account, PIN or p
 7. Turn USB debugging off.
 
 The order matters. When a device has a PIN and no device owner, Android 14 switches reset tokens
-off for good. Making Spare Key device owner later still works, but it can't store its spare key.
+off for good at the first unlock. It needs no restart, and taking the PIN off again doesn't help. Making Spare Key device owner later still works, but it can't store its spare key.
 Only another factory reset fixes that.
 
 ## Lost tablet, in order
