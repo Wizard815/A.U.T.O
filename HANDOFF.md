@@ -14,7 +14,7 @@ The admin-only machine auditor: a hub, one agent per machine and a USB stick. Sp
 - The firewall watch was tested on fakes only.
 
 ## Next steps
-- On the admin tablet: wipe, install Spare Key, make it device owner, and only then set a PIN. Then test a remote PIN reset.
+- Test a remote PIN reset on a real device, the next time one is set up from a factory reset: install Spare Key, make it device owner, and only then set a PIN. **Not the admin tablet:** Wizard chose to leave Spare Key off it (2026-12-24), so don't wipe it for this.
 - Turn on the firewall watch with a read-only firewall account (Wizard makes it).
 
 ## Build and check
