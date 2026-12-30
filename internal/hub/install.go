@@ -13,7 +13,10 @@ case "$(uname -m)" in x86_64|amd64) ARCH=amd64;; aarch64|arm64) ARCH=arm64;; *) 
 FIRST=$(echo $HUBS | cut -d' ' -f1)
 BIN=/usr/local/bin/auto-agent
 echo "Downloading the agent from $FIRST"
-curl -fsSL "$FIRST/download/auto-agent-$OS-$ARCH" -o "$BIN.new" && chmod 755 "$BIN.new" && mv "$BIN.new" "$BIN"
+mkdir -p "$(dirname "$BIN")" # a fresh Mac has no /usr/local/bin
+curl -fsSL "$FIRST/download/auto-agent-$OS-$ARCH" -o "$BIN.new"
+chmod 755 "$BIN.new"
+mv "$BIN.new" "$BIN"
 mkdir -p /etc/auto-agent /var/lib/auto-agent && chmod 700 /var/lib/auto-agent
 if [ ! -f /etc/auto-agent/agent.yaml ]; then
   { echo "hubs:"; for h in $HUBS; do echo "  - $h"; done
@@ -37,7 +40,28 @@ UNIT
   systemctl daemon-reload && systemctl enable --now auto-agent
   echo "Running as auto-agent.service. Edit /etc/auto-agent/agent.yaml to choose its fixes."
 elif [ "$OS" = darwin ]; then
-  echo "Start it with: sudo $BIN run --config /etc/auto-agent/agent.yaml (a launchd plist is in the repo's docs/agents.md)"
+  PLIST=/Library/LaunchDaemons/local.auto-agent.plist
+  cat > "$PLIST" <<PLISTEND
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.auto-agent</string>
+  <key>ProgramArguments</key>
+  <array><string>$BIN</string><string>run</string><string>--config</string><string>/etc/auto-agent/agent.yaml</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>15</integer>
+  <key>StandardOutPath</key><string>/var/log/auto-agent.log</string>
+  <key>StandardErrorPath</key><string>/var/log/auto-agent.log</string>
+</dict>
+</plist>
+PLISTEND
+  chown root:wheel "$PLIST"
+  chmod 644 "$PLIST"
+  launchctl bootout system/local.auto-agent 2>/dev/null || true
+  launchctl bootstrap system "$PLIST"
+  echo "Running as local.auto-agent (launchd). Edit /etc/auto-agent/agent.yaml to choose its fixes."
 else
   echo "No systemd here: start it with $BIN run --config /etc/auto-agent/agent.yaml"
 fi

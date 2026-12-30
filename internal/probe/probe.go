@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -116,7 +117,18 @@ func Take(ctx context.Context, o Options) report.Snapshot {
 var skipFS = map[string]bool{"tmpfs": true, "devtmpfs": true, "overlay": true, "squashfs": true, "proc": true, "sysfs": true,
 	"cgroup": true, "cgroup2": true, "nsfs": true, "autofs": true, "efivarfs": true, "ramfs": true, "iso9660": true,
 	"fuse.lxcfs": true, "devpts": true, "mqueue": true, "debugfs": true, "tracefs": true, "securityfs": true, "pstore": true,
-	"bpf": true, "configfs": true, "fusectl": true, "hugetlbfs": true, "binfmt_misc": true, "rootfs": true, "shm": true}
+	"bpf": true, "configfs": true, "devfs": true, "fusectl": true, "hugetlbfs": true, "binfmt_misc": true, "rootfs": true, "shm": true}
+
+// macSkip leaves out Mac mounts that can't be cleaned from here: read-only
+// images (Xcode's simulator runtimes and the sealed system volume are always
+// full) and network shares, which belong to the machine that serves them.
+func macSkip(fs string, opts []string) bool {
+	switch fs {
+	case "smbfs", "nfs", "afpfs", "webdav":
+		return true
+	}
+	return slices.Contains(opts, "ro")
+}
 
 func disks(ctx context.Context, extra []string, fail func(string, error)) []report.Disk {
 	parts, err := disk.PartitionsWithContext(ctx, false)
@@ -132,6 +144,9 @@ func disks(ctx context.Context, extra []string, fail func(string, error)) []repo
 	var out []report.Disk
 	for _, p := range parts {
 		if skipFS[p.Fstype] || skip[p.Fstype] || seen[p.Device+"|"+p.Fstype] && p.Device != "shfs" {
+			continue
+		}
+		if runtime.GOOS == "darwin" && macSkip(p.Fstype, p.Opts) {
 			continue
 		}
 		// Docker's own bind mounts of single files show up as partitions too.

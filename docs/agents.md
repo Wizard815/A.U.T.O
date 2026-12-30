@@ -24,7 +24,7 @@ This puts the agent in `C:\ProgramData\auto-agent` and runs it as SYSTEM, from a
 
 **Unraid** (its own agent): put the `agent.yaml` from the Add page in `/mnt/user/appdata/auto-agent/`. The hub container runs it for you (`AUTO_LOCAL_AGENT` in `docker-compose.yml`) and starts it within 30 seconds; no separate agent container. It reads the host through `/host` (read only), and keeps its identity and spool in that folder. See [Unraid](#unraid) below.
 
-**Mac**: there's no launchd file yet. Run `sudo auto-agent run --config /etc/auto-agent/agent.yaml` from a LaunchDaemon of your own.
+**Mac**: the installer makes a LaunchDaemon (`/Library/LaunchDaemons/local.auto-agent.plist`, log in `/var/log/auto-agent.log`). Disk checks skip read-only images and network shares.
 
 ## agent.yaml
 
