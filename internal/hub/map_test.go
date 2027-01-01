@@ -148,3 +148,17 @@ func TestHub_Map(t *testing.T) {
 		t.Fatalf("check: %d %+v", out.StatusCode, run)
 	}
 }
+
+// Containers are sorted by purpose, and a database is storage whoever owns it.
+func TestHub_MapGroups(t *testing.T) {
+	var cfg mapConfig
+	if err := json.Unmarshal(mapLinks, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"coinpile-db": "Storage and data", "sonarr": "Media", "allglance": "Family and home",
+		"faith": "Agents and AI", "nginx": "Network and web", "something-else": ""} {
+		if got := cfg.group(name); got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+}

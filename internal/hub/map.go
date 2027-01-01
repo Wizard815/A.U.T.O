@@ -58,6 +58,24 @@ type mapConfig struct {
 		To    string `json:"to"`
 		Label string `json:"label"`
 	} `json:"links"`
+	// Groups sort apps and containers by what they are for. First match wins.
+	Groups []mapGroup `json:"groups"`
+}
+
+type mapGroup struct {
+	Title string   `json:"title"`
+	Match []string `json:"match"`
+}
+
+// group is what a container is for, "" when no rule names it.
+func (c mapConfig) group(name string) string {
+	name = strings.ToLower(name)
+	for _, g := range c.Groups {
+		if slices.ContainsFunc(g.Match, func(s string) bool { return strings.Contains(name, s) }) {
+			return g.Title
+		}
+	}
+	return ""
 }
 
 type MapNode struct {
@@ -83,6 +101,7 @@ type MapNode struct {
 	Busy     int      `json:"busy,omitempty"`     // requests a model is answering now
 	Engine   string   `json:"engine,omitempty"`   // the engine box a model runs in, when known
 	GPUs     []string `json:"gpus,omitempty"`     // the GPU boxes it sits on
+	Group    string   `json:"group,omitempty"`    // what an app or container is for
 }
 
 type MapLink struct {
@@ -113,11 +132,12 @@ type MapWall struct {
 }
 
 type Map struct {
-	At    int64     `json:"at"`
-	Walls []MapWall `json:"walls"`
-	Nodes []MapNode `json:"nodes"`
-	Links []MapLink `json:"links"`
-	Bees  []MapBee  `json:"bees"`
+	At     int64     `json:"at"`
+	Walls  []MapWall `json:"walls"`
+	Nodes  []MapNode `json:"nodes"`
+	Links  []MapLink `json:"links"`
+	Bees   []MapBee  `json:"bees"`
+	Groups []string  `json:"groups"` // the purposes, in the order they are drawn
 }
 
 func (h *Hub) mapConfig() (mapConfig, error) {
@@ -432,6 +452,14 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 				to = mn
 			}
 			m.Bees = append(m.Bees, MapBee{From: "auto", To: to, What: strings.TrimSpace(j.Action + " " + j.Target), Done: done})
+		}
+	}
+	for _, g := range cfg.Groups {
+		m.Groups = append(m.Groups, g.Title)
+	}
+	for i, n := range m.Nodes {
+		if n.Tier == "apps" || n.Tier == "containers" || n.Tier == "server" {
+			m.Nodes[i].Group = cfg.group(firstNonEmpty(n.Container, n.Title))
 		}
 	}
 	return m, nil

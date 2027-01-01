@@ -56,6 +56,12 @@ pre{background:#17181a;border:1px solid var(--line);border-radius:8px;padding:8p
 .node.engine rect{fill:#1f2a3a}.node.gpu rect{fill:#2b2438}
 /* Everything: one card per machine, closed until tapped. The browser places
    every box, so none can sit on another. */
+#mini{position:fixed;right:8px;bottom:8px;width:190px;height:130px;background:#17181acc;border:1px solid var(--line);border-radius:8px;z-index:2;cursor:pointer;touch-action:none}
+#mini rect{fill:#3a3d42}#mini .agent{fill:#9b8cff}#mini .argos{fill:#5b8fd9}#mini .up{fill:#2c6e4c}#mini .warn{fill:#8a6a2a}#mini .down{fill:var(--crit)}
+#mini #seen{fill:none;stroke:var(--text);stroke-width:2;vector-effect:non-scaling-stroke}
+body:not(.isflow) #mini,body.side #mini{display:none}
+@media (max-width:600px){#mini{width:130px;height:92px}}
+.head{cursor:zoom-in}
 body.isflow #list,body:not(.isflow) svg,body:not(.isflow) #fit{display:none}
 #list{position:fixed;inset:56px 0 0 0;overflow:auto;padding:0 12px 24px;-webkit-overflow-scrolling:touch}
 #tools{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:8px;background:var(--bg);padding:6px 0 10px}
@@ -88,13 +94,14 @@ body.isflow #list,body:not(.isflow) svg,body:not(.isflow) #fit{display:none}
 </head>
 <body>
 <header><h1>A.U.T.O MAP</h1><span id="sum" role="status"></span>
-<button id="mode" aria-pressed="false">Everything</button><button id="fit">Fit</button><a class="btn" id="home" href="/">Dashboard</a></header>
+<button id="mode" aria-pressed="false">List</button><button id="fit">Whole map</button><a class="btn" id="home" href="/">Dashboard</a></header>
 <svg id="svg" aria-label="Map of apps and machines"><defs>
 <marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L8,4L0,8z" fill="#6b7178"/></marker>
 <marker id="arl" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L8,4L0,8z" fill="#00ff87"/></marker></defs><g id="world" class="flow"><g id="walls"></g><g id="cables"></g><g id="bees"></g><g id="nodes"></g></g></svg>
 <main id="list"><div id="tools"><input id="find" type="search" placeholder="Find…" aria-label="Find a box by name">
 <select id="filter" aria-label="Which boxes to show"><option value="all">All</option><option value="active">Active</option><option value="problems">Problems</option></select></div>
 <div id="cards"></div></main>
+<svg id="mini" aria-label="Overview of the whole map"></svg>
 <aside id="side" hidden></aside>
 <script>
 'use strict';
@@ -112,7 +119,7 @@ const stateWord = {up:'up', warn:'needs a look', down:'down', unknown:'not watch
 // GPU. Cables run in their own gutters, so none passes behind a box, and only
 // what was really seen is lit.
 const AGENTS = ['faith', 'titan', 'auto', 'overseer', 'hermes'];
-let mode = 'flow', flowSize = {w: 440, h: 800};
+let mode = 'flow', size = {w: 440, h: 800};
 const ago = t => !t ? '' : (s => s < 90 ? 'just now' : s < 5400 ? Math.round(s/60) + ' min ago' : Math.round(s/3600) + ' h ago')(data.at - t);
 
 function route(points, r = 9) {
@@ -126,10 +133,16 @@ function route(points, r = 9) {
   return d + ` L${end[0]},${end[1]}`;
 }
 
-function drawFlow() {
+// The map is one large canvas. Every box has its own fixed place: askers on
+// top, Argos under them, then a column per machine with its engines, models
+// and GPUs first and everything else grouped by purpose below.
+const COL = 620, GUT = 90, CHIP = 146;
+let areas = []; // what the overview map draws
+const cut = new Map();
+function drawMap() {
   const byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
   const agents = AGENTS.map(id => byId[id]).filter(Boolean);
-  const callers = data.nodes.filter(n => n.requests && !AGENTS.includes(n.id) && n.id !== 'argos').sort((a, b) => b.requests - a.requests);
+  const callers = data.nodes.filter(n => n.requests && !AGENTS.includes(n.id) && n.id !== 'argos').sort((a, b) => a.title.localeCompare(b.title));
   const models = data.nodes.filter(n => n.tier === 'models');
   // The path of what is picked: the asker, its models, their engines and GPUs.
   const picked = byId[sel], on = picked ? new Set([picked.id, 'argos']) : null;
@@ -148,102 +161,132 @@ function drawFlow() {
     el('title', {}, g).textContent = title;
     el('rect', {width: w, height: h, rx: cls.startsWith('agent') ? 22 : 10}, g);
     // Measured, not counted: a wide name is cut until it fits its box.
-    const words = (text, y, cls) => {
-      const t = el('text', {x: 12, y, class: cls}, g);
-      t.textContent = text;
-      for (let n = text.length - 1; n > 1 && t.getComputedTextLength() > w - 20; n--) t.textContent = text.slice(0, n) + '…';
+    const words = (text, y, cl) => {
+      const t = el('text', {x: 12, y, class: cl}, g), memo = `${cl}|${w}|${text}`;
+      t.textContent = cut.get(memo) || text;
+      if (cut.has(memo)) return;
+      let shown = text;
+      for (let n = text.length - 1; n > 1 && t.getComputedTextLength() > w - 20; n--) t.textContent = shown = text.slice(0, n) + '…';
+      cut.set(memo, shown);
     };
     words(title, sub ? h/2 - 5 : h/2 + 4, '');
     if (sub) words(sub, h/2 + 13, 'sub');
     return g;
   };
-  const wire = (pts, live, extra, count, at) => {
-    const d = route(pts), p = el('path', {d, class: 'f-cable' + (live ? ' live' : '') + extra, 'marker-end': `url(#${live ? 'arl' : 'arw'})`}, cables);
+  const wire = (pts, live, extra, count) => {
+    const p = el('path', {d: route(pts), class: 'f-cable' + (live ? ' live' : '') + extra, 'marker-end': `url(#${live ? 'arl' : 'arw'})`}, cables);
     if (live && count) p.style.strokeWidth = Math.min(6, 2 + Math.log10(count)*1.6);
-    return d;
   };
-  const section = (text, y) => el('text', {x: 0, y, class: 'sec'}, walls).textContent = text;
+  const doing = n => n.id === 'auto' && data.bees.some(b => !b.done) ? 'looking: ' + (data.bees.find(b => !b.done).what || 'a job') :
+    n.requests ? `asked ${ago(n.last)}` : n.state === 'unknown' ? 'not watched' : n.state === 'up' ? 'quiet this hour' : stateWord[n.state];
 
-  // Askers stand either side of one trunk that drops into Argos.
-  let y = 14;
-  const rows = [], asker = (list, h, cls) => {
-    list.forEach((n, i) => {
-      const left = i % 2 === 0, x = left ? 0 : 252, ry = y + Math.floor(i/2)*(h + 14);
-      const doing = n.id === 'auto' && data.bees.some(b => !b.done) ? 'looking: ' + (data.bees.find(b => !b.done).what || 'a job') :
-        n.requests ? `asked ${ago(n.last)}` : n.state === 'unknown' ? 'not watched' : 'quiet this hour';
-      box(n, x, ry, 188, h, `${cls} ${n.state}`, n.title, doing);
-      rows.push({n, x: left ? 188 : 252, y: ry + h/2, left});
-    });
-    y += Math.ceil(list.length/2)*(h + 14);
-  };
-  section('AGENTS', y); y += 12;
-  asker(agents, 58, 'agent');
-  if (callers.length) { y += 8; section('ALSO ASKING', y); y += 12; asker(callers, 46, 'app'); }
-  const argosY = y + 34, argos = byId.argos;
-  // Quiet cables first, so a live one is drawn over them on the shared trunk.
+  const argos = byId.argos, home = argos?.wall, rank = w => w.id === home ? 0 : w.id === 'outside' ? 2 : 1;
+  const columns = [...data.walls].filter(w => data.nodes.some(n => n.wall === w.id && !AGENTS.includes(n.id) && n.id !== 'argos') || w.id !== 'outside')
+    .sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
+  const width = Math.max(columns.length*(COL + GUT) - GUT, (agents.length + callers.length)*204);
+  const mid = width/2;
+
+  // Askers in one row, each dropping onto the bus into Argos.
+  const askers = [...agents, ...callers], rowW = askers.length*204 - 14, x0 = mid - rowW/2;
+  el('text', {x: x0, y: 12, class: 'sec'}, walls).textContent = 'AGENTS';
+  if (callers.length) el('text', {x: x0 + agents.length*204, y: 12, class: 'sec'}, walls).textContent = 'ALSO ASKING';
+  const busY = 120, argosY = 160, rows = [];
+  askers.forEach((n, i) => {
+    const x = x0 + i*204, cls = i < agents.length ? 'agent' : 'app';
+    box(n, x, 22, 190, 58, `${cls} ${n.state}`, n.title, doing(n));
+    rows.push({n, x: x + 95});
+  });
   rows.sort((a, b) => (a.n.requests || 0) - (b.n.requests || 0));
   for (const r of rows) {
-    wire([[r.x, r.y], [220, r.y], [220, argosY]], r.n.requests > 0, dim(r.n.id), r.n.requests);
-    if (r.n.requests) el('text', {x: r.left ? r.x + 17 : r.x - 17, y: r.y - 7, class: 'count' + dim(r.n.id)}, bees).textContent = r.n.requests + '/h';
+    wire([[r.x, 80], [r.x, busY], [mid, busY], [mid, argosY]], r.n.requests > 0, dim(r.n.id), r.n.requests);
+    if (r.n.requests) el('text', {x: r.x + 24, y: 100, class: 'count' + dim(r.n.id)}, bees).textContent = r.n.requests + '/h';
   }
-  box(argos, 60, argosY, 320, 56, 'argos ' + (argos?.state || 'unknown'), 'Argos', 'model server · routes every request', 'argos');
-  y = argosY + 56 + 28;
+  if (argos) box(argos, mid - 170, argosY, 340, 60, 'argos ' + argos.state, 'Argos', 'model server · routes every request', 'argos');
+  areas = [{x: x0, y: 22, w: rowW, h: 58, cls: 'agent'}, {x: mid - 170, y: argosY, w: 340, h: 60, cls: 'argos'}];
 
-  const home = argos?.wall, rank = w => w.id === home ? 0 : 1;
-  const used = m => m.busy > 0 || [...agents, ...callers].some(c => c.uses?.includes(m.id));
-  for (const w of [...data.walls].filter(w => w.id !== 'outside').sort((a, b) => rank(a) - rank(b))) {
-    const mine = data.nodes.filter(n => n.wall === w.id);
+  const top = argosY + 130, bus = top - 34;
+  let bottom = top;
+  const used = m => m.busy > 0 || askers.some(c => c.uses?.includes(m.id));
+  columns.forEach((w, col) => {
+    const left = (width - (columns.length*(COL + GUT) - GUT))/2 + col*(COL + GUT);
+    const mine = data.nodes.filter(n => n.wall === w.id && n.id !== 'argos' && !AGENTS.includes(n.id));
     const ms = mine.filter(n => n.tier === 'models'), engines = mine.filter(n => n.tier === 'engines'), gpus = mine.filter(n => n.tier === 'gpus');
-    if (!ms.length && !engines.length && !gpus.length) continue;
-    const top = y, g = el('g', {class: `wall ${w.state}`}, walls), frame = el('rect', {x: 0, y: top, width: 440, height: 10, rx: 16}, g);
-    el('text', {class: 'name', x: 34, y: top + 30}, g).textContent = w.title;
+    const g = el('g', {class: `wall ${w.state}`}, walls), frame = el('rect', {x: left, y: top, width: COL, height: 10, rx: 16}, g);
+    const head = el('g', {class: 'head', 'data-zoom': col, tabindex: 0, role: 'button', 'aria-label': 'Zoom to ' + w.title}, g);
+    el('rect', {x: left, y: top, width: COL, height: 42, fill: 'transparent', stroke: 'none'}, head);
+    el('text', {class: 'name', x: left + 34, y: top + 30}, head).textContent = w.title;
     const report = data.links.find(l => l.from === w.id);
-    el('text', {class: 'tier', x: 426, y: top + 28, 'text-anchor': 'end'}, g).textContent = report?.live ? '● REPORTING TO A.U.T.O' : 'NOT REPORTING';
-    y += 44;
+    el('text', {class: 'tier', x: left + COL - 14, y: top + 28, 'text-anchor': 'end'}, g).textContent = w.id === 'outside' ? '' : report?.live ? '● REPORTING TO A.U.T.O' : '○ NOT REPORTING';
+    let y = top + 46;
+    const label = text => { el('text', {class: 'tier', x: left + 34, y: y + 10}, g).textContent = text; y += 20; };
     if (ms.length) {
-      el('text', {class: 'tier', x: 34, y: y + 4}, g).textContent = 'ENGINE'; el('text', {class: 'tier', x: 166, y: y + 4}, g).textContent = 'MODEL'; el('text', {class: 'tier', x: 344, y: y + 4}, g).textContent = 'RUNS ON';
-      y += 12;
+      el('text', {class: 'tier', x: left + 34, y: y + 10}, g).textContent = 'ENGINE'; el('text', {class: 'tier', x: left + 210, y: y + 10}, g).textContent = 'MODEL'; el('text', {class: 'tier', x: left + 466, y: y + 10}, g).textContent = 'RUNS ON';
+      y += 20;
+      // The machine's own trunk, from the bus down its left edge.
     }
-    for (const m of ms) {
-      const e = byId[m.engine], gs = (m.gpus || []).map(i => byId[i]).filter(Boolean), live = used(m), mid = y + 29, fast = m.busy > 0 ? ' now' : '';
-      wire([[60, argosY + 28], [16, argosY + 28], [16, mid], [32, mid]], live, fast + dim(m.id));
-      box(e, 34, y, 114, 58, 'engine ' + (e?.state || 'unknown'), e ? e.title : 'engine', e ? '' : 'not named', m.engine);
-      wire([[148, mid], [164, mid]], live, fast + dim(m.id));
-      box(m, 166, y, 160, 58, 'engine ' + m.state, m.title.replace(/^codebox-/, ''), m.busy ? `answering ${m.busy}` : live ? 'used this hour' : 'loaded, idle');
-      wire([[326, mid], [342, mid]], live, fast + dim(m.id));
-      box(gs[0], 344, y, 86, 58, 'gpu up', gs.length ? gs.map(x => x.title).join(' + ') : 'CPU', gs[0]?.detail.split(' · ')[1] || '', gs[0]?.id || m.id);
+    for (const m of [...ms].sort((a, b) => a.title.localeCompare(b.title))) {
+      const e = byId[m.engine], gs = (m.gpus || []).map(i => byId[i]).filter(Boolean), live = used(m), at = y + 29, fast = m.busy > 0 ? ' now' : '';
+      if (argos) wire([[mid, argosY + 60], [mid, bus], [left + 16, bus], [left + 16, at], [left + 32, at]], live, fast + dim(m.id));
+      box(e, left + 34, y, 160, 58, 'engine ' + (e?.state || 'unknown'), e ? e.title : 'engine', e ? '' : 'not named', m.engine);
+      wire([[left + 194, at], [left + 208, at]], live, fast + dim(m.id));
+      box(m, left + 210, y, 240, 58, 'engine ' + m.state, m.title.replace(/^codebox-/, ''), m.busy ? `answering ${m.busy}` : live ? 'used this hour' : 'loaded, idle');
+      wire([[left + 450, at], [left + 464, at]], live, fast + dim(m.id));
+      box(gs[0], left + 466, y, 136, 58, 'gpu up', gs.length ? gs.map(x => x.title).join(' + ') : 'CPU', gs[0]?.detail.split(' · ')[1] || '', gs[0]?.id || m.id);
       y += 68;
     }
-    const spare = [['engines', 'idle engine', engines.filter(e => !ms.some(m => m.engine === e.id)), 'engine'],
-      ['gpus', 'idle GPU', gpus.filter(x => !ms.some(m => m.gpus?.includes(x.id))), 'gpu']].filter(x => x[2].length);
-    if (spare.length) {
-      // Only what is in use is drawn; the rest waits behind one button.
-      const key = 'idle:' + w.id, shown = opened.has(key);
+    const grid = (text, list, cls) => {
+      if (!list.length) return;
+      label(`${text} · ${list.length}`);
+      [...list].sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)).forEach((n, i) => {
+        const twin = list.some(o => o !== n && o.title === n.title);
+        box(n, left + 34 + (i % 4)*CHIP, y + Math.floor(i/4)*40, 138, 34, `${cls || (n.tier === 'engines' ? 'engine' : n.tier === 'gpus' ? 'gpu' : 'app')} ${n.state}`, twin && n.container ? n.container : n.title, '');
+      });
+      y += Math.ceil(list.length/4)*40 + 8;
+    };
+    grid('OTHER ENGINES', engines.filter(e => !ms.some(m => m.engine === e.id)));
+    grid('IDLE GPUS', gpus.filter(x => !ms.some(m => m.gpus?.includes(x.id))));
+    const rest = mine.filter(n => n.tier === 'apps' || n.tier === 'containers' || n.tier === 'server');
+    for (const group of [...(data.groups || []), '']) grid((group || 'Other').toUpperCase(), rest.filter(n => (n.group || '') === group));
+    const off = mine.filter(n => n.tier === 'stopped');
+    if (off.length) {
+      const key = 'off:' + w.id, shown = opened.has(key);
       const flip = () => { shown ? opened.delete(key) : opened.add(key); draw(true); };
       const b = el('g', {class: 'fold', 'data-fold': key, tabindex: 0, role: 'button', 'aria-expanded': shown}, nodes);
-      el('rect', {x: 34, y: y + 2, width: 392, height: 34, rx: 8}, b);
-      el('text', {x: 230, y: y + 24}, b).textContent = (shown ? 'Hide ' : 'Show ') + spare.map(([, word, list]) => `${list.length} ${word}${list.length > 1 ? 's' : ''}`).join(' and ');
+      el('rect', {x: left + 34, y: y + 2, width: COL - 48, height: 34, rx: 8}, b);
+      el('text', {x: left + COL/2 + 10, y: y + 24}, b).textContent = `${shown ? 'Hide' : 'Show'} ${off.length} models not loaded`;
       b.addEventListener('click', flip);
       b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
       y += 44;
-      if (shown) for (const [, , list, cls] of spare) {
-        list.forEach((n, i) => box(n, 34 + (i % 3)*134, y + Math.floor(i/3)*36, 126, 30, `${cls} ${n.state}`, n.title, ''));
-        y += Math.ceil(list.length/3)*36 + 4;
-      }
+      if (shown) grid('NOT LOADED', off, 'engine');
     }
-    frame.setAttribute('height', y - top + 6);
-    y += 24;
-  }
-  // A job A.U.T.O sent out: a bee from its box down the trunk to the machine.
+    if (!mine.length) { el('text', {class: 'tier', x: left + 34, y: y + 14}, g).textContent = 'NOTHING HEARD FROM THIS MACHINE'; y += 30; }
+    frame.setAttribute('height', y - top + 8);
+    areas.push({x: left, y: top, w: COL, h: y - top + 8, cls: 'wall ' + w.state, name: w.title});
+    bottom = Math.max(bottom, y + 8);
+  });
+  // A job A.U.T.O sent out: a bee from its box to the machine it looks at.
   const from = rows.find(r => r.n.id === 'auto');
   for (const bee of data.bees.filter(b => !b.done)) {
-    if (!from) break;
-    const d = route([[from.x, from.y + 10], [226, from.y + 10], [226, argosY - 12], [50, argosY - 12], [50, argosY + 70]]);
+    const wall = byId[bee.to]?.wall || bee.to, col = columns.findIndex(w => w.id === wall);
+    if (!from || col < 0) continue;
+    const left = (width - (columns.length*(COL + GUT) - GUT))/2 + col*(COL + GUT);
+    const d = route([[from.x + 12, 80], [from.x + 12, busY + 12], [mid + 12, busY + 12], [mid + 12, bus - 10], [left + 22, bus - 10], [left + 22, top + 44]]);
     el('path', {d, class: 'f-cable job'}, cables);
     const c = el('circle', {r: 7, class: 'bee'}, bees); el('title', {}, c).textContent = bee.what || 'job';
     el('animateMotion', {dur: '2.4s', repeatCount: 'indefinite', path: d}, c);
   }
-  flowSize = {w: 440, h: y};
+  size = {w: width, h: bottom};
+  drawMini();
+}
+
+// The overview in the corner: the whole canvas, and the part on screen.
+function drawMini() {
+  const mini = $('mini');
+  mini.setAttribute('viewBox', `-20 -20 ${size.w + 40} ${size.h + 40}`);
+  mini.replaceChildren();
+  for (const a of areas) el('rect', {x: a.x, y: a.y, width: a.w, height: a.h, class: a.cls, rx: 20}, mini);
+  el('rect', {id: 'seen'}, mini);
+  apply();
 }
 
 // Everything: a summary card for each machine, opening into groups by purpose.
@@ -314,26 +357,40 @@ function draw(force) {
   drawn = sig;
   if (mode !== 'flow') return drawList();
   for (const id of ['walls', 'cables', 'bees', 'nodes']) $(id).replaceChildren();
-  drawFlow();
+  drawMap();
   if (!fitted) { fit(); fitted = true; }
 }
 
-const apply = () => $('world').setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
-function fit() {
-  // Fill a phone's width and scroll down; on a wide screen show it all.
-  const top = 60, wide = innerWidth > innerHeight, k = wide ? Math.min(1.3, (innerHeight - top - 16)/flowSize.h) : Math.min(1.5, (innerWidth - 20)/flowSize.w);
-  view = {k, x: (innerWidth - flowSize.w*k)/2, y: top};
+const apply = () => {
+  $('world').setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
+  const seen = $('seen');
+  if (seen) { seen.setAttribute('x', -view.x/view.k); seen.setAttribute('y', -view.y/view.k); seen.setAttribute('width', innerWidth/view.k); seen.setAttribute('height', innerHeight/view.k); }
+};
+const HEAD = 60;
+// Fit a part of the canvas, or all of it, into the window.
+function show(x, y, w, h, most = 1.3) {
+  const k = Math.min(most, (innerWidth - 16)/w, (innerHeight - HEAD - 16)/h);
+  view = {k, x: (innerWidth - w*k)/2 - x*k, y: HEAD + Math.max(0, (innerHeight - HEAD - h*k)/3) - y*k};
+  apply();
+}
+const fit = () => show(0, 0, size.w, size.h);
+// A machine is taller than the screen: fill the width and start at its top.
+function zoomTo(col) {
+  const a = areas.filter(a => a.name)[col];
+  if (!a) return;
+  const k = Math.min(1.4, (innerWidth - 16)/a.w);
+  view = {k, x: (innerWidth - a.w*k)/2 - a.x*k, y: HEAD - a.y*k};
   apply();
 }
 
 // Drag the background to pan, wheel or pinch to zoom.
 const svg = $('svg'), touches = new Map();
 let drag = null, pinch = 0;
-function zoom(f, cx, cy) { const k = Math.max(.3, Math.min(2.5, view.k*f)); view.x = cx - (cx - view.x)*k/view.k; view.y = cy - (cy - view.y)*k/view.k; view.k = k; apply(); }
+function zoom(f, cx, cy) { const k = Math.max(.05, Math.min(2.5, view.k*f)); view.x = cx - (cx - view.x)*k/view.k; view.y = cy - (cy - view.y)*k/view.k; view.k = k; apply(); }
 svg.addEventListener('pointerdown', e => {
   if (e.target.closest('.fold')) return; // let the button have its click
   touches.set(e.pointerId, {x: e.clientX, y: e.clientY}); svg.setPointerCapture(e.pointerId);
-  drag = {id: e.target.closest('.node')?.dataset.id, x: e.clientX, y: e.clientY, far: false, from: {...view}};
+  drag = {id: e.target.closest('.node')?.dataset.id, zoom: e.target.closest('.head')?.dataset.zoom, x: e.clientX, y: e.clientY, far: false, from: {...view}};
 });
 svg.addEventListener('pointermove', e => {
   if (!touches.has(e.pointerId)) return;
@@ -351,16 +408,23 @@ svg.addEventListener('pointermove', e => {
 });
 const up = e => {
   touches.delete(e.pointerId); pinch = 0;
-  if (drag && !drag.far && e.type === 'pointerup') open(drag.id || null);
+  if (drag && !drag.far && e.type === 'pointerup') drag.zoom != null ? zoomTo(+drag.zoom) : open(drag.id || null);
   drag = null;
 };
 svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
-svg.addEventListener('wheel', e => { e.preventDefault(); if (!e.ctrlKey) { view.y -= e.deltaY; return apply(); } zoom(e.deltaY < 0 ? 1.12 : 1/1.12, e.clientX, e.clientY); }, {passive: false});
+svg.addEventListener('keydown', e => { const h = e.target.closest('.head'); if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); zoomTo(+h.dataset.zoom); } });
+const jump = e => {
+  const mini = $('mini'), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(mini.getScreenCTM().inverse());
+  view.x = innerWidth/2 - p.x*view.k; view.y = innerHeight/2 - p.y*view.k; apply();
+};
+$('mini').addEventListener('pointerdown', e => { $('mini').setPointerCapture(e.pointerId); jump(e); });
+$('mini').addEventListener('pointermove', e => { if (e.buttons) jump(e); });
+svg.addEventListener('wheel', e => { e.preventDefault(); if (!e.ctrlKey && !e.metaKey && e.shiftKey) { view.x -= e.deltaY; return apply(); } if (!e.ctrlKey && Math.abs(e.deltaY) < 50) { view.x -= e.deltaX; view.y -= e.deltaY; return apply(); } zoom(e.deltaY < 0 ? 1.12 : 1/1.12, e.clientX, e.clientY); }, {passive: false});
 $('fit').onclick = fit;
 document.body.classList.add('isflow');
 $('mode').onclick = () => {
   mode = mode === 'flow' ? 'all' : 'flow';
-  $('mode').textContent = mode === 'flow' ? 'Everything' : 'Flow';
+  $('mode').textContent = mode === 'flow' ? 'List' : 'Map';
   $('mode').setAttribute('aria-pressed', mode === 'all');
   document.body.classList.toggle('isflow', mode === 'flow');
   sel = null; $('side').hidden = true; document.body.classList.remove('side'); draw(true);
