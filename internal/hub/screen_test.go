@@ -2,6 +2,7 @@ package hub
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -79,5 +80,28 @@ func TestHub_ScreenJoinsNodesAndStaysReadOnly(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != 401 {
 		t.Fatalf("read token changed something: %d", resp.StatusCode)
+	}
+}
+
+func TestHub_ScreenTextNeedsTokenAndStripsControlCharacters(t *testing.T) {
+	r := newRig(t)
+	r.h.Screen.Nodes = []string{"code\x1b[2Jbox"}
+	get := func(tok string) (int, string) {
+		req, _ := http.NewRequest("GET", r.srv.URL+"/screen.txt", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if code, _ := get("nope"); code != 401 {
+		t.Fatalf("wrong token: %d", code)
+	}
+	code, body := get("read-token")
+	if code != 200 || strings.Contains(body, "\x1b") || !strings.Contains(body, "DOING NOW") || !strings.Contains(body, "no data") {
+		t.Fatalf("%d %q", code, body)
 	}
 }
