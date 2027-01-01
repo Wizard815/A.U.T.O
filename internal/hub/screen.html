@@ -34,6 +34,7 @@ li span{overflow-wrap:anywhere}
 li small{color:var(--dim);font-size:12px}
 li small.r{text-align:right}
 footer{color:var(--dim);font-size:13px;display:flex;gap:16px;flex-wrap:wrap}
+footer a{color:var(--accent)}
 #stale{color:var(--bad)}
 </style>
 <body class="">
@@ -44,7 +45,7 @@ footer{color:var(--dim);font-size:13px;display:flex;gap:16px;flex-wrap:wrap}
   <div class="card"><h2>Needs you</h2><ul id="needs"></ul></div>
   <div class="card"><h2>Recently</h2><ul id="recent"></ul></div>
 </section>
-<footer><span id="hour"></span><span id="sources"></span><span id="stale"></span></footer>
+<footer><a id="map" href="/map" hidden>Live map</a><span id="hour"></span><span id="sources"></span><span id="stale"></span></footer>
 <script>
 // A kiosk browser has no sign-in: open /screen#token=<read token> once.
 const m = location.hash.match(/token=([^&]+)/);
@@ -114,6 +115,7 @@ function tick() {
   $('stale').textContent = old ? 'No answer from A.U.T.O for ' + Math.round((Date.now()-last)/1000) + ' s. These numbers are old.' : '';
   if (old) document.body.className = 'bad';
 }
+fetch("/map", {method: "HEAD"}).then(r => $("map").hidden = !r.ok).catch(() => {});
 load(); tick(); setInterval(load, 5000); setInterval(tick, 1000);
 </script>
 </body>
