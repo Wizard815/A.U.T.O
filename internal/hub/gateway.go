@@ -81,7 +81,20 @@ func (b *GatewayBackend) Do(ctx context.Context, c gateway.Caller, r *gateway.Ru
 	case "problems":
 		return b.H.problemsText(ctx), nil
 	case "machine":
-		return t.MachineStatus(ctx, a["machine"])
+		out, err := t.MachineStatus(ctx, a["machine"])
+		if err != nil {
+			return "", err
+		}
+		m, err := b.H.DB.Machine(ctx, a["machine"])
+		if err != nil {
+			return out, nil
+		}
+		for _, x := range m.Actions {
+			if x.Changes {
+				out += strings.TrimRight("Fix on its list: "+x.Name+" "+strings.Join(x.Targets, ", "), " ") + "\n"
+			}
+		}
+		return out, nil
 	case "history":
 		return t.History(ctx, a["machine"])
 	case "look":
