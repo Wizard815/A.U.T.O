@@ -8,7 +8,7 @@
 :root{--bg:#1c1d1f;--panel:#26282c;--line:#3a3d42;--text:#e9ecef;--dim:#9aa1a9;--ok:#00ff87;--warn:#f2b23e;--crit:#ff4b3e;--bee:#ffd166}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{position:fixed;inset:0 0 auto 0;display:flex;gap:10px;align-items:center;padding:8px 12px;z-index:2;pointer-events:none}
+header{background:var(--bg);position:fixed;inset:0 0 auto 0;display:flex;gap:10px;align-items:center;padding:8px 12px;z-index:2;pointer-events:none}
 header>*{pointer-events:auto}
 h1{font-size:15px;letter-spacing:.16em;margin:0}
 button,a.btn{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:6px 12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
@@ -62,6 +62,8 @@ pre{background:#17181a;border:1px solid var(--line);border-radius:8px;padding:8p
 body:not(.isflow) #mini,body.side #mini{display:none}
 @media (max-width:600px){#mini{width:130px;height:92px}}
 .head{cursor:zoom-in}
+.panel>rect{fill:#2a2d31;stroke:#4a4f56;stroke-width:1.5}
+.panel .head text{fill:var(--text);font-size:15px;font-weight:700}
 body.isflow #list,body:not(.isflow) svg,body:not(.isflow) #fit{display:none}
 #list{position:fixed;inset:56px 0 0 0;overflow:auto;padding:0 12px 24px;-webkit-overflow-scrolling:touch}
 #tools{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:8px;background:var(--bg);padding:6px 0 10px}
@@ -136,8 +138,9 @@ function route(points, r = 9) {
 // The map is one large canvas. Every box has its own fixed place: askers on
 // top, Argos under them, then a column per machine with its engines, models
 // and GPUs first and everything else grouped by purpose below.
-const COL = 620, GUT = 90, CHIP = 146;
+const GUT = 90, CHIP = 146, PANEL = 316, FLOW = 648;
 let areas = []; // what the overview map draws
+let zooms = []; // what a tapped name zooms to
 const cut = new Map();
 function drawMap() {
   const byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
@@ -183,7 +186,18 @@ function drawMap() {
   const argos = byId.argos, home = argos?.wall, rank = w => w.id === home ? 0 : w.id === 'outside' ? 2 : 1;
   const columns = [...data.walls].filter(w => data.nodes.some(n => n.wall === w.id && !AGENTS.includes(n.id) && n.id !== 'argos') || w.id !== 'outside')
     .sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
-  const width = Math.max(columns.length*(COL + GUT) - GUT, (agents.length + callers.length)*204);
+  // A machine is a region. Its models come first, then one panel per kind of
+  // thing, side by side, so no single list gets long.
+  const plan = columns.map(w => {
+    const mine = data.nodes.filter(n => n.wall === w.id && n.id !== 'argos' && !AGENTS.includes(n.id));
+    const rest = mine.filter(n => n.tier === 'apps' || n.tier === 'containers' || n.tier === 'server');
+    const panels = [...(data.groups || []), ''].map(g => [g || 'Other', rest.filter(n => (n.group || '') === g)]).filter(p => p[1].length);
+    const flow = mine.some(n => n.tier === 'models' || n.tier === 'engines' || n.tier === 'gpus' || n.tier === 'stopped');
+    const across = Math.max(flow ? 2 : 1, Math.min(5, Math.ceil(rest.length/28)));
+    return {w, mine, panels, across, flow, width: Math.max(flow ? FLOW : 0, across*(PANEL + 16) + 12)};
+  });
+  const all = plan.reduce((s, p) => s + p.width + GUT, -GUT);
+  const width = Math.max(all, (agents.length + callers.length)*204);
   const mid = width/2;
 
   // Askers in one row, each dropping onto the bus into Argos.
@@ -207,22 +221,25 @@ function drawMap() {
   const top = argosY + 130, bus = top - 34;
   let bottom = top;
   const used = m => m.busy > 0 || askers.some(c => c.uses?.includes(m.id));
-  columns.forEach((w, col) => {
-    const left = (width - (columns.length*(COL + GUT) - GUT))/2 + col*(COL + GUT);
-    const mine = data.nodes.filter(n => n.wall === w.id && n.id !== 'argos' && !AGENTS.includes(n.id));
+  zooms = [];
+  let left = (width - all)/2;
+  const lefts = {};
+  for (const {w, mine, panels, across, width: span} of plan) {
+    lefts[w.id] = left;
     const ms = mine.filter(n => n.tier === 'models'), engines = mine.filter(n => n.tier === 'engines'), gpus = mine.filter(n => n.tier === 'gpus');
-    const g = el('g', {class: `wall ${w.state}`}, walls), frame = el('rect', {x: left, y: top, width: COL, height: 10, rx: 16}, g);
-    const head = el('g', {class: 'head', 'data-zoom': col, tabindex: 0, role: 'button', 'aria-label': 'Zoom to ' + w.title}, g);
-    el('rect', {x: left, y: top, width: COL, height: 42, fill: 'transparent', stroke: 'none'}, head);
+    const g = el('g', {class: `wall ${w.state}`}, walls), frame = el('rect', {x: left, y: top, width: span, height: 10, rx: 16}, g);
+    const head = el('g', {class: 'head', 'data-zoom': zooms.length, tabindex: 0, role: 'button', 'aria-label': 'Zoom to ' + w.title}, g);
+    el('rect', {x: left, y: top, width: span, height: 42, fill: 'transparent', stroke: 'none'}, head);
     el('text', {class: 'name', x: left + 34, y: top + 30}, head).textContent = w.title;
+    const machine = {x: left, y: top, w: span, h: 0};
+    zooms.push(machine);
     const report = data.links.find(l => l.from === w.id);
-    el('text', {class: 'tier', x: left + COL - 14, y: top + 28, 'text-anchor': 'end'}, g).textContent = w.id === 'outside' ? '' : report?.live ? '● REPORTING TO A.U.T.O' : '○ NOT REPORTING';
+    el('text', {class: 'tier', x: left + span - 14, y: top + 28, 'text-anchor': 'end'}, g).textContent = w.id === 'outside' ? '' : report?.live ? '● REPORTING TO A.U.T.O' : '○ NOT REPORTING';
     let y = top + 46;
-    const label = text => { el('text', {class: 'tier', x: left + 34, y: y + 10}, g).textContent = text; y += 20; };
+    const label = (text, x = left + 34) => { el('text', {class: 'tier', x, y: y + 10}, g).textContent = text; y += 20; };
     if (ms.length) {
       el('text', {class: 'tier', x: left + 34, y: y + 10}, g).textContent = 'ENGINE'; el('text', {class: 'tier', x: left + 210, y: y + 10}, g).textContent = 'MODEL'; el('text', {class: 'tier', x: left + 466, y: y + 10}, g).textContent = 'RUNS ON';
       y += 20;
-      // The machine's own trunk, from the bus down its left edge.
     }
     for (const m of [...ms].sort((a, b) => a.title.localeCompare(b.title))) {
       const e = byId[m.engine], gs = (m.gpus || []).map(i => byId[i]).filter(Boolean), live = used(m), at = y + 29, fast = m.busy > 0 ? ' now' : '';
@@ -234,42 +251,57 @@ function drawMap() {
       box(gs[0], left + 466, y, 136, 58, 'gpu up', gs.length ? gs.map(x => x.title).join(' + ') : 'CPU', gs[0]?.detail.split(' · ')[1] || '', gs[0]?.id || m.id);
       y += 68;
     }
-    const grid = (text, list, cls) => {
-      if (!list.length) return;
-      label(`${text} · ${list.length}`);
+    const chips = (list, x, per, cls) => {
       [...list].sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)).forEach((n, i) => {
         const twin = list.some(o => o !== n && o.title === n.title);
-        box(n, left + 34 + (i % 4)*CHIP, y + Math.floor(i/4)*40, 138, 34, `${cls || (n.tier === 'engines' ? 'engine' : n.tier === 'gpus' ? 'gpu' : 'app')} ${n.state}`, twin && n.container ? n.container : n.title, '');
+        box(n, x + (i % per)*CHIP, y + Math.floor(i/per)*40, 138, 34, `${cls || (n.tier === 'engines' ? 'engine' : n.tier === 'gpus' ? 'gpu' : 'app')} ${n.state}`, twin && n.container ? n.container : n.title, '');
       });
-      y += Math.ceil(list.length/4)*40 + 8;
+      y += Math.ceil(list.length/per)*40 + 8;
     };
+    const grid = (text, list, cls) => { if (!list.length) return; label(`${text} · ${list.length}`); chips(list, left + 34, 4, cls); };
     grid('OTHER ENGINES', engines.filter(e => !ms.some(m => m.engine === e.id)));
     grid('IDLE GPUS', gpus.filter(x => !ms.some(m => m.gpus?.includes(x.id))));
-    const rest = mine.filter(n => n.tier === 'apps' || n.tier === 'containers' || n.tier === 'server');
-    for (const group of [...(data.groups || []), '']) grid((group || 'Other').toUpperCase(), rest.filter(n => (n.group || '') === group));
     const off = mine.filter(n => n.tier === 'stopped');
     if (off.length) {
       const key = 'off:' + w.id, shown = opened.has(key);
       const flip = () => { shown ? opened.delete(key) : opened.add(key); draw(true); };
       const b = el('g', {class: 'fold', 'data-fold': key, tabindex: 0, role: 'button', 'aria-expanded': shown}, nodes);
-      el('rect', {x: left + 34, y: y + 2, width: COL - 48, height: 34, rx: 8}, b);
-      el('text', {x: left + COL/2 + 10, y: y + 24}, b).textContent = `${shown ? 'Hide' : 'Show'} ${off.length} models not loaded`;
+      el('rect', {x: left + 34, y: y + 2, width: 568, height: 34, rx: 8}, b);
+      el('text', {x: left + 318, y: y + 24}, b).textContent = `${shown ? 'Hide' : 'Show'} ${off.length} models not loaded`;
       b.addEventListener('click', flip);
       b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
       y += 44;
       if (shown) grid('NOT LOADED', off, 'engine');
     }
+    // The panels, each into whichever column is shortest.
+    const start = y + 8, ends = Array(across).fill(start), inner = across*(PANEL + 16) - 16, x0 = left + (span - inner)/2;
+    for (const [name, list] of panels) {
+      const c = ends.indexOf(Math.min(...ends)), x = x0 + c*(PANEL + 16), h = 40 + Math.ceil(list.length/2)*40 + 6;
+      y = ends[c];
+      const p = el('g', {class: 'panel', 'data-panel': name}, walls);
+      el('rect', {x, y, width: PANEL, height: h, rx: 12}, p);
+      const title = el('g', {class: 'head', 'data-zoom': zooms.length, tabindex: 0, role: 'button', 'aria-label': 'Zoom to ' + name}, p);
+      el('rect', {x, y, width: PANEL, height: 34, fill: 'transparent', stroke: 'none', style: 'fill:transparent;stroke:none'}, title);
+      el('text', {x: x + 12, y: y + 24}, title).textContent = `${name.startsWith('Not reporting') ? 'Not reporting' : name} · ${list.length}`;
+      zooms.push({x, y, w: PANEL, h});
+      y += 40;
+      chips(list, x + 16, 2);
+      ends[c] += h + 16;
+    }
+    y = Math.max(start, ...ends);
     if (!mine.length) { el('text', {class: 'tier', x: left + 34, y: y + 14}, g).textContent = 'NOTHING HEARD FROM THIS MACHINE'; y += 30; }
-    frame.setAttribute('height', y - top + 8);
-    areas.push({x: left, y: top, w: COL, h: y - top + 8, cls: 'wall ' + w.state, name: w.title});
-    bottom = Math.max(bottom, y + 8);
-  });
+    const tall = y - top + 4;
+    frame.setAttribute('height', tall);
+    machine.h = tall;
+    areas.push({x: left, y: top, w: span, h: tall, cls: 'wall ' + w.state});
+    bottom = Math.max(bottom, top + tall);
+    left += span + GUT;
+  }
   // A job A.U.T.O sent out: a bee from its box to the machine it looks at.
   const from = rows.find(r => r.n.id === 'auto');
   for (const bee of data.bees.filter(b => !b.done)) {
-    const wall = byId[bee.to]?.wall || bee.to, col = columns.findIndex(w => w.id === wall);
-    if (!from || col < 0) continue;
-    const left = (width - (columns.length*(COL + GUT) - GUT))/2 + col*(COL + GUT);
+    const wall = byId[bee.to]?.wall || bee.to, left = lefts[wall];
+    if (!from || left === undefined) continue;
     const d = route([[from.x + 12, 80], [from.x + 12, busY + 12], [mid + 12, busY + 12], [mid + 12, bus - 10], [left + 22, bus - 10], [left + 22, top + 44]]);
     el('path', {d, class: 'f-cable job'}, cables);
     const c = el('circle', {r: 7, class: 'bee'}, bees); el('title', {}, c).textContent = bee.what || 'job';
@@ -374,11 +406,11 @@ function show(x, y, w, h, most = 1.3) {
   apply();
 }
 const fit = () => show(0, 0, size.w, size.h);
-// A machine is taller than the screen: fill the width and start at its top.
-function zoomTo(col) {
-  const a = areas.filter(a => a.name)[col];
+// Fill the width with the tapped machine or panel and start at its top.
+function zoomTo(i) {
+  const a = zooms[i];
   if (!a) return;
-  const k = Math.min(1.4, (innerWidth - 16)/a.w);
+  const k = Math.min(1.3, (innerWidth - 16)/a.w);
   view = {k, x: (innerWidth - a.w*k)/2 - a.x*k, y: HEAD - a.y*k};
   apply();
 }

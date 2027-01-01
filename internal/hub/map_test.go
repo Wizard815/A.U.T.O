@@ -170,8 +170,8 @@ func TestHub_MapGroups(t *testing.T) {
 	if err := json.Unmarshal(mapLinks, &cfg); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"coinpile-db": "Storage and data", "sonarr": "Media", "allglance": "Family and home",
-		"faith": "Agents and AI", "nginx": "Network and web", "something-else": ""} {
+	for name, want := range map[string]string{"coinpile-db": "Databases", "sonarr": "Downloads", "allglance": "Calendar, lists and home",
+		"faith": "Assistants", "Plex-Auto-Languages": "Plex and watching", "nginx": "Network and access", "something-else": ""} {
 		if got := cfg.group(name); got != want {
 			t.Errorf("%s: got %q, want %q", name, got, want)
 		}
