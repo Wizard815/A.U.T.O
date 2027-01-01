@@ -20,6 +20,8 @@ button:focus-visible,a:focus-visible,.node:focus-visible rect{outline:3px solid 
 svg{width:100%;height:100%;touch-action:none;cursor:grab;background-image:radial-gradient(#35373b 1px,transparent 1px);background-size:22px 22px}
 .cable{fill:none;stroke:#5a5f66;stroke-width:1.6;stroke-dasharray:4 7;opacity:.7}
 .cable.live{stroke:var(--ok);stroke-width:2.6;opacity:1;stroke-dasharray:3 8;stroke-linecap:round;filter:drop-shadow(0 0 4px var(--ok));animation:flow .8s linear infinite}
+.cable.engine{stroke:#5b8fd9;stroke-dasharray:none;opacity:.75}
+.cable.engine.live{stroke:var(--ok);stroke-dasharray:3 8;opacity:1}
 .cable.dimmed{opacity:.12}
 @keyframes flow{to{stroke-dashoffset:-22}}
 .lbl{fill:var(--dim);font-size:11px;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
@@ -74,15 +76,17 @@ if (embed) $('home').remove();
 
 // Each machine is a wall. Inside it, from the top: apps, other containers,
 // model engines, models not loaded, GPUs. Small boxes keep big tiers readable.
-const TIERS = [['apps','APPS',W,H], ['containers','OTHER CONTAINERS',W,30], ['engines','MODEL ENGINES',W,H], ['stopped','MODELS NOT LOADED',W,30], ['gpus','GPUS',W,H]];
+const TIERS = [['apps','APPS',W,H], ['server','MODEL SERVER',W,H], ['engines','MODEL ENGINES',W,H], ['models','MODELS LOADED',W,H], ['gpus','GPUS',W,H], ['containers','OTHER CONTAINERS',W,30], ['stopped','MODELS NOT LOADED',W,30]];
 const GAP = 12, PAD = 18;
 function layout() {
   const pos = {}, walls = [];
   let x = 0;
-  const ordered = [...data.walls].sort((a, b) => (a.id === 'outside') - (b.id === 'outside'));
+  const home = data.nodes.find(n => n.id === 'argos')?.wall;
+  const rank = w => w.id === home ? 0 : w.id === 'outside' ? 2 : 1;
+  const ordered = [...data.walls].sort((a, b) => rank(a) - rank(b));
   for (const w of ordered) {
     const mine = data.nodes.filter(n => n.wall === w.id);
-    const cols = mine.length > 24 ? 4 : mine.length > 6 ? 3 : 2;
+    const cols = mine.length > 80 ? 7 : mine.length > 24 ? 4 : mine.length > 6 ? 3 : 2;
     const width = cols*(W + GAP) - GAP + PAD*2, at = moved[w.id] || {x, y: 0}, tiers = [];
     let y = 58;
     for (const [key, label, bw, bh] of TIERS) {
@@ -103,7 +107,7 @@ function layout() {
 
 function path(a, b) {
   // Leave from the side that faces the other box.
-  if (Math.abs(a.x - b.x) < a.w) {
+  if (Math.abs(a.x - b.x) < a.w || Math.abs(a.y - b.y) > 70 && Math.abs(a.x - b.x) < 1100) {
     const down = b.y > a.y, x1 = a.x + a.w/2, y1 = a.y + (down ? a.h : 0), x2 = b.x + b.w/2, y2 = b.y + (down ? 0 : b.h), d = (y2 - y1)/2;
     return {d: `M${x1},${y1} C${x1 + 60},${y1 + d} ${x2 + 60},${y2 - d} ${x2},${y2}`, mx: (x1 + x2)/2 + 45, my: (y1 + y2)/2, cx: x1 + 55, cy: y1 + (down ? 16 : -8)};
   }
@@ -112,7 +116,7 @@ function path(a, b) {
 }
 
 const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent?.appendChild(e); return e; };
-const stateWord = {up:'up', warn:'needs a look', down:'down', unknown:'not watched', off:'not loaded'};
+const stateWord = {up:'up', warn:'needs a look', down:'down', unknown:'not watched', off:'stopped'};
 const clip = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 
 function draw(force) {
@@ -136,7 +140,7 @@ function draw(force) {
     const a = pos[l.from], b = pos[l.to];
     if (!a || !b) continue;
     const p = path(a, b), mine = !sel || l.from === sel || l.to === sel;
-    el('path', {d: p.d, class: 'cable' + (l.live ? ' live' : '') + (mine ? '' : ' dimmed')}, $('cables'));
+    el('path', {d: p.d, class: 'cable' + (l.label === 'engine' || l.label === 'model' ? ' engine' : '') + (l.live ? ' live' : '') + (mine ? '' : ' dimmed')}, $('cables'));
     const text = l.count ? `${l.count}/h` : (sel && mine ? l.label : '');
     if (text && mine) el('text', {x: l.count ? p.cx : p.mx, y: l.count ? p.cy : p.my, class: 'lbl'}, $('cables')).textContent = text;
   }
@@ -275,7 +279,7 @@ async function refresh() {
     data = await api(embed ? '/api/map/embed' : '/api/map');
     const live = data.links.filter(l => l.live).length, down = data.nodes.filter(n => n.state === 'down').length;
     const count = k => data.nodes.filter(k).length;
-    $('sum').textContent = `${data.walls.filter(w => w.id !== 'outside').length} machines · ${count(n => n.container)} containers · ${count(n => n.tier === 'engines')} engines loaded · ${live} cables lit · ${down ? down + ' down' : 'nothing down'} · ${data.bees.filter(b => !b.done).length} bees out`;
+    $('sum').textContent = `${data.walls.filter(w => w.id !== 'outside').length} machines · ${count(n => n.container)} containers · ${count(n => n.tier === 'engines')} engines · ${count(n => n.tier === 'models')} models loaded · ${live} cables lit · ${down ? down + ' down' : 'nothing down'} · ${data.bees.filter(b => !b.done).length} bees out`;
     draw();
   } catch (err) {
     $('sum').textContent = embed ? err.message : err.message + ' (sign in on the dashboard first)';

@@ -42,6 +42,7 @@ type mapApp struct {
 	Match   []string `json:"match"`
 	Outside bool     `json:"outside"` // not a container A.U.T.O sees
 	Titan   string   `json:"titan"`   // T.I.T.A.N service id, if not ID
+	Tier    string   `json:"tier"`    // "engines" for a model engine's container
 }
 
 type mapConfig struct {
@@ -212,7 +213,10 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 			if _, taken := byID[nid]; taken {
 				nid += "@" + mc.ID
 			}
-			tier := "apps"
+			tier := firstNonEmpty(app.Tier, "apps")
+			if app.ID == "argos" {
+				tier = "server"
+			}
 			if kind == "other" {
 				tier = "containers"
 			}
@@ -297,9 +301,9 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		default:
 			d = append(d, "idle")
 		}
-		add(MapNode{ID: "engine:" + e.ID, Title: e.ID, Kind: "engine", Wall: w, Tier: "engines", State: st, Detail: strings.Join(d, " · ")})
+		add(MapNode{ID: "engine:" + e.ID, Title: e.ID, Kind: "engine", Wall: w, Tier: "models", State: st, Detail: strings.Join(d, " · ")})
 		if _, ok := byID["argos"]; ok {
-			m.Links = append(m.Links, MapLink{From: "engine:" + e.ID, To: "argos", Label: "engine", Live: e.Busy > 0})
+			m.Links = append(m.Links, MapLink{From: "engine:" + e.ID, To: "argos", Label: "model", Live: e.Busy > 0})
 		}
 	}
 	for _, e := range argos.Engine.Stopped {
@@ -381,6 +385,8 @@ func containerState(c report.Container, machine string) string {
 		return "up"
 	case c.State == "running" || c.State == "restarting":
 		return "warn"
+	case c.State == "created" || c.State == "exited" && c.ExitCode == 0:
+		return "off" // stopped on purpose
 	}
 	return "down"
 }

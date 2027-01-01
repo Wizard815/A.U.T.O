@@ -25,7 +25,7 @@ func TestHub_Map(t *testing.T) {
 	r.h.Set.Map = MapSettings{Token: "map-token", Titan: &gateway.Client{BaseURL: titan.URL, Key: "test-auto-key-0123456789abcdef"}}
 	a := r.agent("once", &agentd.Config{Actions: agentd.ActionConfig{RestartContainer: []string{"faith"}}, Docker: "/nonexistent.sock"}, func() report.Snapshot {
 		s := base("box")
-		s.Containers = []report.Container{{Name: "faith", State: "running"}, {Name: "argos", State: "exited"}}
+		s.Containers = []report.Container{{Name: "faith", State: "running"}, {Name: "argos", State: "exited", ExitCode: 1}}
 		return s
 	})
 	if _, err := a.Round(r.ctx); err != nil {
