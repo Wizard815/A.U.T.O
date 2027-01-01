@@ -19,7 +19,7 @@ button:focus-visible,a:focus-visible,.node:focus-visible rect{outline:3px solid 
 svg{width:100%;height:100%;touch-action:none;cursor:grab;background-image:radial-gradient(#35373b 1px,transparent 1px);background-size:22px 22px}
 .node{cursor:pointer}
 .node rect{fill:var(--panel);stroke:var(--line);stroke-width:2;rx:10}
-.node.up rect{stroke:#1f9d62}.node.warn rect{stroke:var(--warn)}.node.down rect{stroke:var(--crit);filter:drop-shadow(0 0 7px var(--crit))}
+.node.up rect{stroke:#1f9d62}.node.warn rect{stroke:var(--warn)}.node.down rect{stroke:var(--crit);filter:drop-shadow(0 0 7px var(--crit))}.node.ignored rect{stroke:#6b7178;stroke-dasharray:2 5}
 .node.outside rect,.node.unknown rect{stroke-dasharray:6 4}
 .node.sel rect{stroke:var(--text);filter:drop-shadow(0 0 8px #fff8)}
 .node text{fill:var(--text);font-size:13px;font-weight:600}
@@ -121,7 +121,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const opened = new Set(); // what has been tapped open: machines and long lists
 let data = null, sel = null, drawn = '', fitted = false, view = {x:0, y:0, k:1};
 const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent?.appendChild(e); return e; };
-const stateWord = {up:'up', warn:'needs a look', down:'down', unknown:'not watched', off:'stopped'};
+const stateWord = {up:'up', warn:'needs a look', down:'down', unknown:'not watched', off:'stopped', ignored:'down, ignored'};
 
 // The flow view: who asks, then Argos, then each machine's engine, model and
 // GPU. Cables run in their own gutters, so none passes behind a box, and only
@@ -296,14 +296,17 @@ function drawMap() {
       const users = askers.filter(c => asks(c, m)).map(c => c.title);
       const size = m.size_gib >= 0.5 ? `${m.size_gib.toFixed(1)} GB · ` : '';
       box(m, left + 210, y, 240, 58, 'engine ' + m.state, m.title.replace(/^codebox-/, ''), size + (m.busy ? `answering ${m.busy}` : users.length ? 'for ' + users.join(', ') : 'loaded, idle'));
-      wire([[left + 450, at], [left + 464, at]], live, fast + dim(m.id));
-      const card = gs[0]?.detail.match(/([\d.]+) of (\d+) GB/);
-      const gb = box(gs[0], left + 466, y, 136, 58, 'gpu up', gs.length ? gs.map(x => x.title.replace(/^NVIDIA /, '')).join(' + ') : 'CPU', card ? card[0] + ' used' : '', gs[0]?.id || m.id);
-      if (card) { // how full the card is
-        el('rect', {class: 'track', x: 12, y: 49, width: 112, height: 4}, gb);
-        el('rect', {class: 'full', x: 12, y: 49, width: Math.min(112, 112*card[1]/card[2]), height: 4}, gb);
-      }
-      y += 68;
+      // One box per card it is on: a split model is wired to both.
+      (gs.length ? gs : [null]).forEach((c, i) => {
+        const cy = y + i*68, mem = c?.detail?.match(/([\d.]+) of (\d+) GB/);
+        wire([[left + 450, at], [left + 457, at], [left + 457, cy + 29], [left + 464, cy + 29]], live, fast + dim(m.id));
+        const gb = box(c, left + 466, cy, 136, 58, 'gpu up', c ? c.title.replace(/^NVIDIA /, '') : 'CPU', mem ? mem[0] + ' used' : '', c?.id || m.id);
+        if (mem) { // how full the card is
+          el('rect', {class: 'track', x: 12, y: 49, width: 112, height: 4}, gb);
+          el('rect', {class: 'full', x: 12, y: 49, width: Math.min(112, 112*mem[1]/mem[2]), height: 4}, gb);
+        }
+      });
+      y += 68*Math.max(1, gs.length);
     }
     const chips = (list, x, per, cls) => {
       [...list].sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)).forEach((n, i) => {
@@ -547,12 +550,18 @@ function open(id) {
     ${n.waiting ? `<p>${n.waiting} fix${n.waiting > 1 ? 'es' : ''} waiting for your Yes. <a href="/?dash=1" style="color:var(--bee)">Answer on the dashboard</a></p>` : ''}
     <h3>Connected to</h3>${links.map(l => `<div class="muted">${l.live ? '<b style="color:var(--ok)">●</b>' : '○'} ${esc(l.from === n.id ? '→ ' + name(l.to) : '← ' + name(l.from))} · ${esc(l.label)}${l.count ? ' · ' + l.count + ' this hour' : ''}</div>`).join('') || '<div class="muted">Nothing on the list.</div>'}
     ${embed ? '<p class="muted">This view only looks. Open A.U.T.O to do something.</p>' : `
+    ${!wall && (n.ignored || n.state === 'down' || n.state === 'warn') ? `<div class="row"><button id="ignore">${n.ignored ? 'Stop ignoring' : 'Ignore: not an error'}</button></div>` : ''}
     <h3>Check on it</h3><div class="row">
       ${n.titan ? '<button id="titan">Ask T.I.T.A.N to check</button>' : ''}
       ${acts.map((a, i) => `<button data-a="${i}" class="${a.changes ? 'danger' : ''}">${esc(a.name.replaceAll('_', ' '))}</button>`).join('')}
     </div>${!n.titan && !acts.length ? '<p class="muted">Nothing is allowed here yet. Add it to the machine\'s agent.yaml.</p>' : ''}<div id="out" role="status"></div>`}`;
   $('close').onclick = () => open(null);
   const out = html => { const o = $('out'); if (o && sel === n.id) o.innerHTML = html; };
+  if ($('ignore')) $('ignore').onclick = async e => {
+    e.target.disabled = true;
+    try { await api('/api/map/ignore', {id: n.id, on: !n.ignored}); await refresh(); open(n.id); }
+    catch (err) { out(`<p class="err">${esc(err.message)}</p>`); e.target.disabled = false; }
+  };
   if ($('titan')) $('titan').onclick = async e => {
     e.target.disabled = true; out('<p class="muted">T.I.T.A.N is looking…</p>');
     try { const r = await api('/api/map/check', {service: n.titan}); out(`<pre>${esc(r.output || r.error?.message || r.status)}</pre>`); }

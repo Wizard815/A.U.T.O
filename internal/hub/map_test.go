@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -204,5 +205,43 @@ func TestHub_MapKnownAndTitan(t *testing.T) {
 		if a.ID == "faith" && a.Titan != "faith" {
 			t.Fatalf("faith is asked as %q", a.Titan)
 		}
+	}
+}
+
+// An ignored box stops being red, and its finding isn't raised again.
+func TestHub_MapIgnore(t *testing.T) {
+	nodes := []MapNode{
+		{ID: "a", MachineID: "m1", Container: "old", State: "down", Problems: []string{"old is down"}},
+		{ID: "b", MachineID: "m1", Container: "web", State: "down"},
+		{ID: "engine:x", State: "up"},
+	}
+	markIgnored(nodes, []string{"m1/old", "engine:x"})
+	if nodes[0].State != "ignored" || nodes[0].Problems != nil || !nodes[0].Ignored || nodes[1].State != "down" || nodes[2].State != "up" || !nodes[2].Ignored {
+		t.Fatalf("%+v", nodes)
+	}
+	r := newRig(t)
+	ctx := context.Background()
+	call := r.login()
+	if code, _ := call("POST", "/api/map/ignore", map[string]any{"id": "nothing", "on": true}); code != 404 {
+		t.Fatalf("unknown box: %d", code)
+	}
+	if code, body := call("POST", "/api/map/ignore", map[string]any{"id": "auto", "on": true}); code != 200 {
+		t.Fatalf("ignore: %d %v", code, body)
+	}
+	if got := r.h.ignored(ctx); len(got) != 1 || got[0] != "auto" {
+		t.Fatalf("saved %v", got)
+	}
+	r.h.DB.SetSetting(ctx, ignoredKey, `["m1/old"]`)
+	fs := r.h.dropIgnored(ctx, "m1", []report.Finding{{Key: "container:old"}, {Key: "container:web"}, {Key: "disk:/"}})
+	if len(fs) != 2 || fs[0].Key != "container:web" {
+		t.Fatalf("findings %v", fs)
+	}
+	if fs = r.h.dropIgnored(ctx, "m2", []report.Finding{{Key: "container:old"}}); len(fs) != 1 {
+		t.Fatal("ignored on the wrong machine")
+	}
+	call("POST", "/api/map/ignore", map[string]any{"id": "auto", "on": true})
+	call("POST", "/api/map/ignore", map[string]any{"id": "auto", "on": false})
+	if got := r.h.ignored(ctx); len(got) != 1 {
+		t.Fatalf("un-ignore left %v", got)
 	}
 }

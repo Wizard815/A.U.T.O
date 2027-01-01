@@ -126,6 +126,7 @@ type MapNode struct {
 	Busy     int      `json:"busy,omitempty"`     // requests a model is answering now
 	Engine   string   `json:"engine,omitempty"`   // the engine box a model runs in, when known
 	GPUs     []string `json:"gpus,omitempty"`     // the GPU boxes it sits on
+	Ignored  bool     `json:"ignored,omitempty"`  // marked as not an error while down
 	SizeGiB  float64  `json:"size_gib,omitempty"`
 	Group    string   `json:"group,omitempty"` // what an app or container is for
 }
@@ -551,6 +552,7 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 			m.Nodes[i].Group = cfg.group(firstNonEmpty(n.Container, n.Title))
 		}
 	}
+	markIgnored(m.Nodes, h.ignored(ctx))
 	return m, nil
 }
 
@@ -727,6 +729,7 @@ func (h *Hub) mapRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /map", h.mapHTML(nil))
 	mux.HandleFunc("GET /api/map", h.owner(func(w http.ResponseWriter, r *http.Request) { h.mapData(w, r, false) }))
 	mux.HandleFunc("POST /api/map/check", h.owner(h.mapCheck))
+	mux.HandleFunc("POST /api/map/ignore", h.owner(h.mapIgnore))
 	mux.HandleFunc("GET /map/embed", h.mapHTML(h.Set.Map.Frame))
 	mux.HandleFunc("GET /api/map/embed", h.mapEmbed)
 }

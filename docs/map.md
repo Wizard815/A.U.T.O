@@ -4,6 +4,8 @@
 
 - **Map** (what opens first) is one large canvas: agents and other callers on top, Argos under them, then a column per machine. Each machine is a region: engine, model and GPU rows first, then idle engines and GPUs, then one panel per kind of thing (`groups` in `maplinks.json`, first match wins). Tap a panel name to zoom to it. Boxes keep the same places. It starts zoomed to fit; pan, pinch or wheel to zoom, tap a machine's name to zoom to it, use the overview in the corner to jump, and **Fit** to go back. Cables light only for requests Argos counted. A model box names who uses it (seen in the last day, or listed under `set_up` in `maplinks.json`) and its size (a moving green line means it was asked; a steady blue one only that something is set up to use it); the card box shows how full the card is (Argos gives no per-model memory). The engine comes from what Argos runs for the model; where it doesn't say, the box reads "not named".
 - Agents that call each other have a line arching over them; apps an agent calls directly (or that call it) hang under it. Only model requests go down through Argos.
+- A model split over cards gets a box for each card.
+- **Ignore: not an error** (side panel of a red or amber box) stops it counting, and its container finding isn't raised, until **Stop ignoring**.
 - **List** is the same boxes as cards, one per machine, closed to a summary until tapped.
 - T.I.T.A.N is asked by the id it knows a box by: `docker-<container>` on Argos's machine, and the ids under `titan_on` in `maplinks.json` elsewhere. Anything else has no check button.
 - A machine named in `AUTO_SCREEN_NODES` keeps its column even when nothing reports it.

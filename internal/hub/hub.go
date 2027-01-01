@@ -63,6 +63,7 @@ type Hub struct {
 	// syslogBacklog is firewall records Overseer didn't take yet.
 	syslogBacklog []map[string]any
 	mapSeen       map[string]map[string]int64 // map box -> model box -> last asked
+	ignoreMu      sync.Mutex                  // the map\'s ignore list
 }
 
 func New(d *db.DB, b *brain.Brain, s Settings, l *log.Logger) *Hub {
@@ -341,6 +342,7 @@ func (h *Hub) reconcile(ctx context.Context, m *db.Machine, fs []report.Finding,
 	for _, f := range open {
 		byKey[f.Key] = f
 	}
+	fs = h.dropIgnored(ctx, m.ID, fs)
 	seen := map[string]bool{}
 	for _, f := range fs {
 		seen[f.Key] = true
