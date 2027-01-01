@@ -9,6 +9,7 @@
 - **Bees** are A.U.T.O's jobs: in Flow a dot travels while a look or fix runs; in Everything the box says it is being checked.
 - **Tap a box** for its connections and actions. Actions are the ones on that machine's `agent.yaml` list, run through the same route as the dashboard (pressing a fix is your Yes). "Ask T.I.T.A.N to check" starts T.I.T.A.N's `check` run and nothing else.
 - In Flow, drag to pan, wheel or pinch to zoom.
+- Signed out, `/map` and `/screen` send you to A.U.T.O's sign-in and back again. A sign-in lasts 14 days.
 
 ## Settings
 

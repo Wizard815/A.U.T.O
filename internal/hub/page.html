@@ -319,6 +319,10 @@ async function refresh(redraw=true) {
 }
 async function start() {
   try { await refresh(); } catch(e) { return; }
+  // /map and /screen send a signed-out visitor here. Only those two are ever
+  // followed, so a made-up link cannot send anyone elsewhere.
+  const next = new URLSearchParams(location.search).get('next');
+  if (next === '/map' || next === '/screen') return location.replace(next);
   clearInterval(timer); timer = setInterval(() => refresh(view !== 'add').catch(()=>{}), 10000);
 }
 start();

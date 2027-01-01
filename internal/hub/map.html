@@ -373,6 +373,8 @@ async function api(path, body) {
   if (embed) headers.Authorization = 'Bearer ' + token;
   const r = await fetch(path, body ? {method: 'POST', headers: {...headers, 'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {headers});
   const j = await r.json().catch(() => ({}));
+  // Signed out: sign in on A.U.T.O's own page, which sends you back here.
+  if (r.status === 401 && !embed) location.replace('/?next=/map');
   if (!r.ok) throw new Error(j.error || 'A.U.T.O answered ' + r.status);
   return j;
 }
@@ -435,7 +437,7 @@ async function refresh() {
     $('sum').textContent = `${data.walls.filter(w => w.id !== 'outside').length} machines · ${count(n => n.container)} containers · ${count(n => n.tier === 'engines')} engines · ${count(n => n.tier === 'models')} models loaded · ${live} cables lit · ${down ? down + ' down' : 'nothing down'} · ${data.bees.filter(b => !b.done).length} bees out`;
     draw();
   } catch (err) {
-    $('sum').textContent = embed ? err.message : err.message + ' (sign in on the dashboard first)';
+    $('sum').textContent = embed ? err.message : err.message;
   }
 }
 refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 4000);
