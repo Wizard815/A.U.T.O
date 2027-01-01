@@ -32,7 +32,7 @@
     {"id": "whisper", "title": "Whisper", "col": 8, "match": ["whisper-server"], "tier": "engines", "cmd": ["whisper-server"]},
     {"id": "kokoro", "title": "Kokoro voice", "col": 9, "match": ["kokoro-tts"], "tier": "engines", "models": ["kokoro"], "cmd": ["kokoro-server"]},
     {"id": "ajax", "title": "Ajax router", "col": 10, "match": ["ajax-router"], "tier": "engines"},
-    {"id": "llama-rocm", "title": "llama.cpp ROCm", "col": 11, "match": ["llama-rocm"], "tier": "engines"},
+    {"id": "llama-rocm", "title": "llama.cpp ROCm", "col": 11, "match": ["llama-rocm"], "tier": "engines", "models": ["codebox-cohere-transcribe"]},
     {"id": "llama-cuda", "title": "llama.cpp CUDA", "col": 12, "match": ["llama-cuda"], "tier": "engines"},
     {"id": "argos-node", "title": "Argos node", "col": 13, "match": ["argos-node"], "tier": "engines", "nodes": ["codebox"]},
     {"id": "argos-node-cuda", "title": "Argos node CUDA", "col": 14, "match": ["argos-node-cuda"], "tier": "engines", "nodes": ["codebox-t400"]},

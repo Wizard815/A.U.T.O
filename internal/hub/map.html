@@ -11,20 +11,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 header{position:fixed;inset:0 0 auto 0;display:flex;gap:10px;align-items:center;padding:8px 12px;z-index:2;pointer-events:none}
 header>*{pointer-events:auto}
 h1{font-size:15px;letter-spacing:.16em;margin:0}
-.grow{flex:1;pointer-events:none}
 button,a.btn{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:6px 12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 button:disabled{opacity:.5;cursor:default}
 button.danger{border-color:#7a2a2a;color:#ffb3ad}
 button:focus-visible,a:focus-visible,.node:focus-visible rect{outline:3px solid var(--bee);outline-offset:2px}
-#sum{color:var(--dim);font-size:13px}
+#sum{color:var(--dim);font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 svg{width:100%;height:100%;touch-action:none;cursor:grab;background-image:radial-gradient(#35373b 1px,transparent 1px);background-size:22px 22px}
-.cable{fill:none;stroke:#5a5f66;stroke-width:1.6;stroke-dasharray:4 7;opacity:.7}
-.cable.live{stroke:var(--ok);stroke-width:2.6;opacity:1;stroke-dasharray:3 8;stroke-linecap:round;filter:drop-shadow(0 0 4px var(--ok));animation:flow .8s linear infinite}
-.cable.engine{stroke:#5b8fd9;stroke-dasharray:none;opacity:.75}
-.cable.engine.live{stroke:var(--ok);stroke-dasharray:3 8;opacity:1}
-.cable.dimmed{opacity:.12}
-@keyframes flow{to{stroke-dashoffset:-22}}
-.lbl{fill:var(--dim);font-size:11px;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
 .node{cursor:pointer}
 .node rect{fill:var(--panel);stroke:var(--line);stroke-width:2;rx:10}
 .node.up rect{stroke:#1f9d62}.node.warn rect{stroke:var(--warn)}.node.down rect{stroke:var(--crit);filter:drop-shadow(0 0 7px var(--crit))}
@@ -34,23 +26,11 @@ svg{width:100%;height:100%;touch-action:none;cursor:grab;background-image:radial
 .node .sub{fill:var(--dim);font-size:11px;font-weight:400}
 .node .ico{fill:#17181a;stroke:var(--line)}
 .node .ini{text-anchor:middle;font-size:12px}
-.badge circle{fill:var(--warn)}.badge text{fill:#17181a;font-size:11px;text-anchor:middle}
 .bee{fill:var(--bee);filter:drop-shadow(0 0 6px var(--bee))}
-.bee.done{fill:var(--ok);filter:drop-shadow(0 0 6px var(--ok))}
 aside{position:fixed;z-index:3;right:10px;top:58px;bottom:10px;width:min(340px,calc(100vw - 20px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto}
 aside h2{margin:0;font-size:17px;flex:1}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
 .muted{color:var(--dim);font-size:13px}
-#find{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:6px 10px;width:150px}
-.wall>rect{fill:#222427;stroke:#5a5f66;stroke-width:3;rx:16}
-.wall.up>rect{stroke:#2c6e4c}.wall.warn>rect{stroke:#8a6a2a}.wall.down>rect{stroke:var(--crit)}
-.wall .name{fill:var(--text);font-size:19px;font-weight:700;letter-spacing:.06em}
-.wall .tier{fill:var(--dim);font-size:11px;letter-spacing:.14em}
-.wall .head{cursor:pointer}
-.fold{cursor:pointer}.fold rect{fill:var(--panel);stroke:var(--line)}.fold text{fill:var(--text);font-size:12px;text-anchor:middle}
-.node.off rect{stroke-dasharray:3 4;opacity:.7}.node.off text{fill:var(--dim)}
-.node.engine rect{fill:#1f2a3a}.node.gpu rect{fill:#2b2438}
-.node.miss{opacity:.15}.node.hit rect{stroke:var(--bee);filter:drop-shadow(0 0 8px var(--bee))}
 pre{background:#17181a;border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-word;font-size:12px}
 .err{color:#ffb3ad}
 @media (max-width:600px){aside{top:auto;left:10px;max-height:55vh}#sum{display:none}}
@@ -66,18 +46,55 @@ pre{background:#17181a;border:1px solid var(--line);border-radius:8px;padding:8p
 .agent.down rect{stroke:var(--crit)}.agent.warn rect{stroke:var(--warn)}
 .argos rect{fill:#1f2a3a;stroke:#5b8fd9;stroke-width:3}
 .count{fill:var(--ok);font-size:12px;font-weight:700;paint-order:stroke;stroke:var(--bg);stroke-width:5px;text-anchor:middle}
-body.isflow #find,body.isflow #reset{display:none}
+.wall>rect{fill:#222427;stroke:#5a5f66;stroke-width:3;rx:16}
+.wall.up>rect{stroke:#2c6e4c}.wall.warn>rect{stroke:#8a6a2a}.wall.down>rect{stroke:var(--crit)}
+.wall .name{fill:var(--text);font-size:19px;font-weight:700;letter-spacing:.06em}
+.wall .tier{fill:var(--dim);font-size:11px;letter-spacing:.14em}
+.fold{cursor:pointer}.fold rect{fill:var(--panel);stroke:var(--line)}.fold text{fill:var(--text);font-size:12px;text-anchor:middle}
+.fold:focus-visible rect{stroke:var(--bee);stroke-width:3}
+.node.off rect{stroke-dasharray:3 4;opacity:.7}.node.off text{fill:var(--dim)}
+.node.engine rect{fill:#1f2a3a}.node.gpu rect{fill:#2b2438}
+/* Everything: one card per machine, closed until tapped. The browser places
+   every box, so none can sit on another. */
+body.isflow #list,body:not(.isflow) svg,body:not(.isflow) #fit{display:none}
+#list{position:fixed;inset:56px 0 0 0;overflow:auto;padding:0 12px 24px;-webkit-overflow-scrolling:touch}
+#tools{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:8px;background:var(--bg);padding:6px 0 10px}
+#tools input,#tools select{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:6px 10px}
+#tools input{flex:1;min-width:140px;max-width:420px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(440px,100%),1fr));gap:12px;align-items:start}
+.card{background:#222427;border:2px solid #5a5f66;border-radius:16px;min-width:0}
+.card.up{border-color:#2c6e4c}.card.warn{border-color:#8a6a2a}.card.down{border-color:var(--crit)}
+.card>button{width:100%;display:block;text-align:left;background:none;border:0;padding:12px 14px}
+.card h2{display:flex;justify-content:space-between;gap:8px;margin:0 0 2px;font-size:18px;letter-spacing:.04em}
+.counts{color:var(--dim);font-size:13px}.counts b{color:var(--ok)}.counts i{color:#ffb3ad;font-style:normal}
+.fill{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .25s,visibility .25s}
+.card.open .fill{grid-template-rows:1fr;visibility:visible}
+.fill>div{overflow:hidden;min-height:0}
+.group{padding:0 12px 12px}
+.group h3{margin:0 0 6px;font-size:11px;letter-spacing:.14em;color:var(--dim);font-weight:600}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px}
+.chip{display:block;min-width:0;width:100%;text-align:left;border-width:1.5px}
+.chip span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.chip .sub{color:var(--dim);font-size:11px}
+.chip.up{border-color:#1f9d62}.chip.warn{border-color:var(--warn)}.chip.down{border-color:var(--crit)}
+.chip.unknown{border-style:dashed}.chip.off{border-style:dotted;color:var(--dim)}
+.chip.live{background:#173a2a}.chip.sel{border-color:var(--text)}
+@media (min-width:601px){body.side #list{right:360px}}
+@media (max-width:600px){body.side #list{padding-bottom:60vh}}
+@media (prefers-reduced-motion:reduce){.fill{transition:none}}
 @media (max-width:600px){header{gap:6px;padding:8px}h1{font-size:13px;letter-spacing:.08em}#home{display:none}body.isflow aside{max-height:36vh}}
-@media (prefers-reduced-motion:reduce){.cable.live,.f-cable{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.f-cable{animation:none!important}}
 </style>
 </head>
 <body>
-<header><h1>A.U.T.O MAP</h1><span id="sum" role="status"></span><span class="grow"></span>
-<input id="find" type="search" placeholder="Find…" aria-label="Find a box by name">
-<button id="mode" aria-pressed="false">Everything</button><button id="fit">Fit</button><button id="reset" title="Put every box back where it started">Reset layout</button><a class="btn" id="home" href="/">Dashboard</a></header>
+<header><h1>A.U.T.O MAP</h1><span id="sum" role="status"></span>
+<button id="mode" aria-pressed="false">Everything</button><button id="fit">Fit</button><a class="btn" id="home" href="/">Dashboard</a></header>
 <svg id="svg" aria-label="Map of apps and machines"><defs>
 <marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L8,4L0,8z" fill="#6b7178"/></marker>
-<marker id="arl" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L8,4L0,8z" fill="#00ff87"/></marker></defs><g id="world"><g id="walls"></g><g id="cables"></g><g id="bees"></g><g id="nodes"></g></g></svg>
+<marker id="arl" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L8,4L0,8z" fill="#00ff87"/></marker></defs><g id="world" class="flow"><g id="walls"></g><g id="cables"></g><g id="bees"></g><g id="nodes"></g></g></svg>
+<main id="list"><div id="tools"><input id="find" type="search" placeholder="Find…" aria-label="Find a box by name">
+<select id="filter" aria-label="Which boxes to show"><option value="all">All</option><option value="active">Active</option><option value="problems">Problems</option></select></div>
+<div id="cards"></div></main>
 <aside id="side" hidden></aside>
 <script>
 'use strict';
@@ -85,59 +102,11 @@ const embed = location.pathname.endsWith('/embed');
 const token = new URLSearchParams(location.hash.slice(1)).get('token') || '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const W = 178, H = 62, NS = 'http://www.w3.org/2000/svg';
-const opened = new Set(); // walls whose models-not-loaded list is open
+const NS = 'http://www.w3.org/2000/svg';
+const opened = new Set(); // what has been tapped open: machines and long lists
 let data = null, sel = null, drawn = '', fitted = false, view = {x:0, y:0, k:1};
-const KEY = 'auto-map-walls';
-let moved = {}; try { moved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
-if (embed) $('home').remove();
-
-// Each machine is a wall. Inside it, from the top: apps, other containers,
-// model engines, models not loaded, GPUs. Small boxes keep big tiers readable.
-const TIERS = [['apps','APPS',W,H], ['server','MODEL SERVER',W,H], ['engines','MODEL ENGINES',W,H], ['models','MODELS LOADED',W,H], ['gpus','GPUS',W,H], ['containers','OTHER CONTAINERS',W,30], ['stopped','MODELS NOT LOADED',W,30]];
-const GAP = 12, PAD = 18;
-function layout() {
-  const pos = {}, walls = [];
-  let x = 0;
-  const home = data.nodes.find(n => n.id === 'argos')?.wall;
-  const rank = w => w.id === home ? 0 : w.id === 'outside' ? 2 : 1;
-  const ordered = [...data.walls].sort((a, b) => rank(a) - rank(b));
-  for (const w of ordered) {
-    const mine = data.nodes.filter(n => n.wall === w.id);
-    const cols = mine.length > 80 ? 7 : mine.length > 24 ? 4 : mine.length > 6 ? 3 : 2;
-    const width = cols*(W + GAP) - GAP + PAD*2, at = moved[w.id] || {x, y: 0}, tiers = [];
-    let y = 58;
-    for (const [key, label, bw, bh] of TIERS) {
-      const list = mine.filter(n => n.tier === key).sort((a, b) => a.col - b.col || a.title.localeCompare(b.title));
-      if (!list.length) continue;
-      const fold = key === 'stopped' && !opened.has(w.id);
-      tiers.push({label: `${label} · ${list.length}`, y, toggle: key === 'stopped' ? w.id : null, open: !fold}); y += 12;
-      if (fold) { y += 36; continue; }
-      list.forEach((n, i) => pos[n.id] = {x: at.x + PAD + (i % cols)*(bw + GAP), y: at.y + y + Math.floor(i/cols)*(bh + GAP), w: bw, h: bh});
-      y += Math.ceil(list.length/cols)*(bh + GAP) + 16;
-    }
-    const height = Math.max(110, y);
-    walls.push({...w, x: at.x, y: at.y, w: width, h: height, tiers});
-    // A cable can start at a wall itself (its agent reporting in).
-    pos[w.id] = {x: at.x + width/2 - W/2, y: at.y + 6, w: W, h: 40};
-    x += width + 90;
-  }
-  return {pos, walls};
-}
-
-function path(a, b) {
-  // Leave from the side that faces the other box.
-  if (Math.abs(a.x - b.x) < a.w || Math.abs(a.y - b.y) > 70 && Math.abs(a.x - b.x) < 1100) {
-    const down = b.y > a.y, x1 = a.x + a.w/2, y1 = a.y + (down ? a.h : 0), x2 = b.x + b.w/2, y2 = b.y + (down ? 0 : b.h), d = (y2 - y1)/2;
-    return {d: `M${x1},${y1} C${x1 + 60},${y1 + d} ${x2 + 60},${y2 - d} ${x2},${y2}`, mx: (x1 + x2)/2 + 45, my: (y1 + y2)/2, cx: x1 + 55, cy: y1 + (down ? 16 : -8)};
-  }
-  const right = b.x > a.x, x1 = a.x + (right ? a.w : 0), x2 = b.x + (right ? 0 : b.w), y1 = a.y + a.h/2, y2 = b.y + b.h/2, d = (x2 - x1)/2;
-  return {d: `M${x1},${y1} C${x1 + d},${y1} ${x2 - d},${y2} ${x2},${y2}`, mx: (x1 + x2)/2, my: (y1 + y2)/2 - 5, cx: x1 + (right ? 40 : -40), cy: y1 - 7};
-}
-
 const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent?.appendChild(e); return e; };
 const stateWord = {up:'up', warn:'needs a look', down:'down', unknown:'not watched', off:'stopped'};
-const clip = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 
 // The flow view: who asks, then Argos, then each machine's engine, model and
 // GPU. Cables run in their own gutters, so none passes behind a box, and only
@@ -178,9 +147,14 @@ function drawFlow() {
     if (n) { g.dataset.id = n.id; g.setAttribute('tabindex', 0); g.setAttribute('role', 'button'); g.setAttribute('aria-label', `${title}, ${sub || ''}`); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(n.id); } }); }
     el('title', {}, g).textContent = title;
     el('rect', {width: w, height: h, rx: cls.startsWith('agent') ? 22 : 10}, g);
-    const fit = Math.floor((w - 20)/7);
-    el('text', {x: 12, y: sub ? h/2 - 5 : h/2 + 4}, g).textContent = clip(title, fit);
-    if (sub) el('text', {x: 12, y: h/2 + 13, class: 'sub'}, g).textContent = clip(sub, Math.floor((w - 20)/5.8));
+    // Measured, not counted: a wide name is cut until it fits its box.
+    const words = (text, y, cls) => {
+      const t = el('text', {x: 12, y, class: cls}, g);
+      t.textContent = text;
+      for (let n = text.length - 1; n > 1 && t.getComputedTextLength() > w - 20; n--) t.textContent = text.slice(0, n) + '…';
+    };
+    words(title, sub ? h/2 - 5 : h/2 + 4, '');
+    if (sub) words(sub, h/2 + 13, 'sub');
     return g;
   };
   const wire = (pts, live, extra, count, at) => {
@@ -240,14 +214,23 @@ function drawFlow() {
       box(gs[0], 344, y, 86, 58, 'gpu up', gs.length ? gs.map(x => x.title).join(' + ') : 'CPU', gs[0]?.detail.split(' · ')[1] || '', gs[0]?.id || m.id);
       y += 68;
     }
-    const idle = (label, list, cls) => {
-      if (!list.length) return;
-      el('text', {class: 'tier', x: 34, y: y + 10}, g).textContent = label; y += 18;
-      list.forEach((n, i) => box(n, 34 + (i % 3)*134, y + Math.floor(i/3)*36, 126, 30, `${cls} ${n.state}`, n.title, ''));
-      y += Math.ceil(list.length/3)*36;
-    };
-    idle('OTHER ENGINES HERE', engines.filter(e => !ms.some(m => m.engine === e.id)), 'engine');
-    idle('GPUS WITH NOTHING LOADED', gpus.filter(x => !ms.some(m => m.gpus?.includes(x.id))), 'gpu');
+    const spare = [['engines', 'idle engine', engines.filter(e => !ms.some(m => m.engine === e.id)), 'engine'],
+      ['gpus', 'idle GPU', gpus.filter(x => !ms.some(m => m.gpus?.includes(x.id))), 'gpu']].filter(x => x[2].length);
+    if (spare.length) {
+      // Only what is in use is drawn; the rest waits behind one button.
+      const key = 'idle:' + w.id, shown = opened.has(key);
+      const flip = () => { shown ? opened.delete(key) : opened.add(key); draw(true); };
+      const b = el('g', {class: 'fold', 'data-fold': key, tabindex: 0, role: 'button', 'aria-expanded': shown}, nodes);
+      el('rect', {x: 34, y: y + 2, width: 392, height: 34, rx: 8}, b);
+      el('text', {x: 230, y: y + 24}, b).textContent = (shown ? 'Hide ' : 'Show ') + spare.map(([, word, list]) => `${list.length} ${word}${list.length > 1 ? 's' : ''}`).join(' and ');
+      b.addEventListener('click', flip);
+      b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+      y += 44;
+      if (shown) for (const [, , list, cls] of spare) {
+        list.forEach((n, i) => box(n, 34 + (i % 3)*134, y + Math.floor(i/3)*36, 126, 30, `${cls} ${n.state}`, n.title, ''));
+        y += Math.ceil(list.length/3)*36 + 4;
+      }
+    }
     frame.setAttribute('height', y - top + 6);
     y += 24;
   }
@@ -263,98 +246,94 @@ function drawFlow() {
   flowSize = {w: 440, h: y};
 }
 
+// Everything: a summary card for each machine, opening into groups by purpose.
+const GROUPS = [['apps', 'APPS'], ['server', 'MODEL SERVER'], ['engines', 'MODEL ENGINES'], ['models', 'MODELS LOADED'], ['gpus', 'GPUS'], ['containers', 'OTHER CONTAINERS'], ['stopped', 'MODELS NOT LOADED']];
+const isLive = n => n.busy > 0 || n.requests > 0 || data.links.some(l => l.live && (l.from === n.id || l.to === n.id) && l.label !== 'reports');
+const isBad = n => n.state === 'down' || n.state === 'warn' || n.waiting > 0 || (n.problems || []).length > 0;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function chip(n, twin) {
+  const bees = data.bees.filter(b => !b.done && b.to === n.id).length;
+  const sub = bees ? '🐝 being checked' : n.requests ? `${n.requests}/h · ${ago(n.last)}` : n.busy ? `answering ${n.busy}` : (n.problems || [])[0] || (n.waiting ? 'waiting for your Yes' : stateWord[n.state] + (twin && n.container ? ' · ' + n.container : ''));
+  // Inside its machine's card, a model's machine prefix says nothing.
+  const title = n.tier === 'models' || n.tier === 'stopped' ? n.title.replace(/^codebox-/, '') : n.title;
+  return `<button class="chip ${esc(n.state)}${isLive(n) ? ' live' : ''}${sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}" title="${esc(n.title)}"><span>${esc(title)}</span><span class="sub">${esc(sub)}</span></button>`;
+}
+
+function drawList() {
+  const q = $('find').value.trim().toLowerCase(), want = $('filter').value;
+  const narrowed = q || want !== 'all';
+  const match = n => (!q || n.title.toLowerCase().includes(q)) && (want === 'all' || (want === 'active' ? isLive(n) : isBad(n)));
+  const home = data.nodes.find(n => n.id === 'argos')?.wall, rank = w => w.id === home ? 0 : w.id === 'outside' ? 2 : 1;
+  const focus = document.activeElement?.closest('#cards [data-id], #cards [data-key]');
+  const at = focus && (focus.dataset.id ? `[data-id="${CSS.escape(focus.dataset.id)}"]` : `[data-key="${CSS.escape(focus.dataset.key)}"]`);
+  const html = [...data.walls].sort((a, b) => rank(a) - rank(b)).map(w => {
+    const mine = data.nodes.filter(n => n.wall === w.id), shown = mine.filter(match);
+    if (narrowed && !shown.length) return '';
+    // A search or filter opens the cards that hold what it found.
+    const open = narrowed || opened.has(w.id);
+    const of = t => mine.filter(n => n.tier === t).length;
+    const req = mine.reduce((s, n) => s + (n.requests || 0), 0), bad = mine.filter(isBad).length;
+    const containers = mine.filter(n => n.container), off = containers.filter(n => n.state === 'off').length;
+    const counts = [containers.length && plural(containers.length, 'container') + (off ? ` (${off} stopped)` : ''),
+      of('engines') && plural(of('engines'), 'engine'), of('models') && plural(of('models'), 'model') + ' loaded',
+      !containers.length && plural(mine.length, 'box').replace('boxs', 'boxes'),
+      req && `<b>${req} requests/h</b>`, bad ? `<i>${plural(bad, 'problem')}</i>` : 'nothing wrong'].filter(Boolean).join(' · ');
+    const groups = GROUPS.map(([tier, label]) => {
+      const list = shown.filter(n => n.tier === tier).sort((a, b) => (isBad(b) - isBad(a)) || (isLive(b) - isLive(a)) || a.title.localeCompare(b.title));
+      if (!list.length) return '';
+      const key = `${tier}:${w.id}`, long = tier === 'stopped' && !narrowed;
+      const head = long ? `<h3><button data-key="${esc(key)}" aria-expanded="${opened.has(key)}">${opened.has(key) ? 'Hide' : 'Show'} ${list.length} models not loaded</button></h3>` : `<h3>${label} · ${list.length}</h3>`;
+      return `<div class="group">${head}${long && !opened.has(key) ? '' : `<div class="chips">${list.map(n => chip(n, list.filter(x => x.title === n.title).length > 1)).join('')}</div>`}</div>`;
+    }).join('');
+    const machine = w.id !== 'outside' && !narrowed ? `<div class="group"><button data-id="${esc(w.id)}">About this machine</button></div>` : '';
+    return `<section class="card ${esc(w.state)}${open ? ' open' : ''}"><button data-key="${esc(w.id)}" aria-expanded="${!!open}"><h2><span>${esc(w.title)}</span><span aria-hidden="true">${open ? '▾' : '▸'}</span></h2><div class="counts">${counts}</div></button><div class="fill"><div>${groups}${machine}</div></div></section>`;
+  }).join('');
+  $('cards').innerHTML = html || '<p class="muted">Nothing matches.</p>';
+  if (at) $('cards').querySelector(at)?.focus({preventScroll: true});
+}
+
+$('cards').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.id) return open(b.dataset.id);
+  const key = b.dataset.key, now = !opened.has(key);
+  now ? opened.add(key) : opened.delete(key);
+  const card = b.parentElement;
+  if (!card.classList.contains('card')) return draw(true);
+  // Toggle in place, so the card slides and the ones below move with it.
+  card.classList.toggle('open', now);
+  b.setAttribute('aria-expanded', now);
+  b.querySelector('[aria-hidden]').textContent = now ? '▾' : '▸';
+});
+
 function draw(force) {
   if (!data) return;
-  const q = $('find').value.trim().toLowerCase();
-  const sig = JSON.stringify([mode, data.walls, data.nodes, data.links, data.bees, sel, q]);
+  const sig = JSON.stringify([mode, data.walls, data.nodes, data.links, data.bees, sel, $('find').value, $('filter').value]);
   if (!force && sig === drawn) return;
   drawn = sig;
-  if (q) for (const n of data.nodes) if (n.tier === 'stopped' && n.title.toLowerCase().includes(q)) opened.add(n.wall);
+  if (mode !== 'flow') return drawList();
   for (const id of ['walls', 'cables', 'bees', 'nodes']) $(id).replaceChildren();
-  $('world').classList.toggle('flow', mode === 'flow');
-  if (mode === 'flow') { drawFlow(); if (!fitted) { fit(); fitted = true; } return; }
-  const {pos, walls} = layout();
-  for (const w of walls) {
-    const g = el('g', {class: `wall ${w.state}`}, $('walls'));
-    el('rect', {x: w.x, y: w.y, width: w.w, height: w.h, rx: 16}, g);
-    const head = el('g', {class: 'head', 'data-id': w.id, tabindex: 0, role: 'button', 'aria-label': w.title}, g);
-    el('rect', {x: w.x, y: w.y, width: w.w, height: 40, fill: 'transparent'}, head);
-    el('text', {class: 'name', x: w.x + PAD, y: w.y + 31}, head).textContent = w.title;
-    for (const t of w.tiers) {
-      const text = el('text', {class: 'tier', x: w.x + PAD, y: w.y + t.y + 4}, g);
-      text.textContent = t.label;
-      if (!t.toggle) continue;
-      // The long list of models not loaded stays folded until asked for.
-      const b = el('g', {class: 'fold', 'data-fold': t.toggle, tabindex: 0, role: 'button', 'aria-expanded': t.open, 'aria-label': 'Models not loaded'}, g);
-      el('rect', {x: w.x + PAD, y: w.y + t.y + 10, width: 90, height: 20, rx: 6}, b);
-      el('text', {x: w.x + PAD + 45, y: w.y + t.y + 24}, b).textContent = t.open ? 'Hide' : 'Show all';
-      const flip = () => { opened.has(t.toggle) ? opened.delete(t.toggle) : opened.add(t.toggle); draw(true); };
-      b.addEventListener('click', flip);
-      b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
-    }
-    head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(w.id); } });
-  }
-  for (const l of data.links) {
-    const a = pos[l.from], b = pos[l.to];
-    if (!a || !b) continue;
-    const p = path(a, b), mine = !sel || l.from === sel || l.to === sel;
-    el('path', {d: p.d, class: 'cable' + (l.label === 'engine' || l.label === 'model' ? ' engine' : '') + (l.live ? ' live' : '') + (mine ? '' : ' dimmed')}, $('cables'));
-    const text = l.count ? `${l.count}/h` : (sel && mine ? l.label : '');
-    if (text && mine) el('text', {x: l.count ? p.cx : p.mx, y: l.count ? p.cy : p.my, class: 'lbl'}, $('cables')).textContent = text;
-  }
-  for (const bee of data.bees) {
-    const a = pos[bee.from], b = pos[bee.to];
-    if (!a || !b) continue;
-    const p = path(a, b), c = el('circle', {r: 6, class: 'bee' + (bee.done ? ' done' : '')}, $('bees'));
-    el('title', {}, c).textContent = bee.what || 'A.U.T.O is looking';
-    // Out to look while it runs; back home once it has its answer.
-    el('animateMotion', {dur: '2.2s', repeatCount: 'indefinite', path: p.d, keyPoints: bee.done ? '1;0' : '0;1', keyTimes: '0;1', calcMode: 'linear'}, c);
-  }
-  for (const n of data.nodes) {
-    const p = pos[n.id];
-    if (!p) continue;
-    const found = q && n.title.toLowerCase().includes(q);
-    const g = el('g', {class: `node ${n.state} ${n.kind}` + (sel === n.id ? ' sel' : '') + (q ? found ? ' hit' : ' miss' : ''), transform: `translate(${p.x},${p.y})`, tabindex: 0, role: 'button', 'data-id': n.id, 'aria-label': `${n.title}, ${stateWord[n.state]}`}, $('nodes'));
-    el('title', {}, g).textContent = n.title;
-    el('rect', {width: p.w, height: p.h, rx: 10}, g);
-    if (p.h < H) el('text', {x: 10, y: 20, style: 'font-weight:400;font-size:12px'}, g).textContent = clip(n.title, 26);
-    else {
-      el('text', {x: 10, y: 27}, g).textContent = clip(n.title, 22);
-      el('text', {x: 10, y: 46, class: 'sub'}, g).textContent = clip(n.detail || (n.container && n.container !== n.title ? stateWord[n.state] + ' · ' + n.container : stateWord[n.state]), 30);
-    }
-    const bad = (n.waiting || 0) + (n.problems || []).length;
-    if (bad) { const b = el('g', {class: 'badge', transform: `translate(${p.w - 4},4)`}, g); el('circle', {r: 10}, b); el('text', {y: 4}, b).textContent = bad; }
-    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(n.id); } });
-  }
-  if (!fitted && data.nodes.length) { fit(); fitted = true; }
+  drawFlow();
+  if (!fitted) { fit(); fitted = true; }
 }
 
 const apply = () => $('world').setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
 function fit() {
-  if (mode === 'flow') {
-    // Fill a phone's width and scroll down; on a wide screen show it all.
-    const top = 60, wide = innerWidth > innerHeight, k = wide ? Math.min(1.3, (innerHeight - top - 16)/flowSize.h) : Math.min(1.5, (innerWidth - 20)/flowSize.w);
-    view = {k, x: (innerWidth - flowSize.w*k)/2, y: top};
-    return apply();
-  }
-  const ps = layout().walls;
-  if (!ps.length) return;
-  const x0 = Math.min(...ps.map(p => p.x)), y0 = Math.min(...ps.map(p => p.y)), x1 = Math.max(...ps.map(p => p.x + p.w)), y1 = Math.max(...ps.map(p => p.y + p.h));
-  const top = 62, k = Math.min(1.4, (innerWidth - 40)/(x1 - x0 || 1), (innerHeight - top - 20)/(y1 - y0 || 1));
-  view = {k, x: (innerWidth - (x1 - x0)*k)/2 - x0*k, y: top + (innerHeight - top - (y1 - y0)*k)/2 - y0*k};
+  // Fill a phone's width and scroll down; on a wide screen show it all.
+  const top = 60, wide = innerWidth > innerHeight, k = wide ? Math.min(1.3, (innerHeight - top - 16)/flowSize.h) : Math.min(1.5, (innerWidth - 20)/flowSize.w);
+  view = {k, x: (innerWidth - flowSize.w*k)/2, y: top};
   apply();
 }
 
-// Drag a box to rearrange, drag the background to pan, wheel or pinch to zoom.
+// Drag the background to pan, wheel or pinch to zoom.
 const svg = $('svg'), touches = new Map();
 let drag = null, pinch = 0;
-function zoom(f, cx, cy) { const k = Math.max(.1, Math.min(2.5, view.k*f)); view.x = cx - (cx - view.x)*k/view.k; view.y = cy - (cy - view.y)*k/view.k; view.k = k; apply(); }
+function zoom(f, cx, cy) { const k = Math.max(.3, Math.min(2.5, view.k*f)); view.x = cx - (cx - view.x)*k/view.k; view.y = cy - (cy - view.y)*k/view.k; view.k = k; apply(); }
 svg.addEventListener('pointerdown', e => {
   if (e.target.closest('.fold')) return; // let the button have its click
   touches.set(e.pointerId, {x: e.clientX, y: e.clientY}); svg.setPointerCapture(e.pointerId);
-  const id = e.target.closest('.node, .head')?.dataset.id;
-  const wall = e.target.closest('.head')?.dataset.id, at = wall && layout().walls.find(w => w.id === wall);
-  drag = {id, wall, x: e.clientX, y: e.clientY, far: false, from: at ? {x: at.x, y: at.y} : {...view}};
+  drag = {id: e.target.closest('.node')?.dataset.id, x: e.clientX, y: e.clientY, far: false, from: {...view}};
 });
 svg.addEventListener('pointermove', e => {
   if (!touches.has(e.pointerId)) return;
@@ -368,17 +347,15 @@ svg.addEventListener('pointermove', e => {
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.far && Math.hypot(dx, dy) < 6) return;
   drag.far = true;
-  if (drag.wall) { moved[drag.wall] = {x: drag.from.x + dx/view.k, y: drag.from.y + dy/view.k}; draw(true); }
-  else { view.x = drag.from.x + dx; view.y = drag.from.y + dy; apply(); }
+  view.x = drag.from.x + dx; view.y = drag.from.y + dy; apply();
 });
 const up = e => {
   touches.delete(e.pointerId); pinch = 0;
   if (drag && !drag.far && e.type === 'pointerup') open(drag.id || null);
-  else if (drag?.far && drag.wall) try { localStorage.setItem(KEY, JSON.stringify(moved)); } catch {}
   drag = null;
 };
 svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
-svg.addEventListener('wheel', e => { e.preventDefault(); if (mode === 'flow' && !e.ctrlKey) { view.y -= e.deltaY; return apply(); } zoom(e.deltaY < 0 ? 1.12 : 1/1.12, e.clientX, e.clientY); }, {passive: false});
+svg.addEventListener('wheel', e => { e.preventDefault(); if (!e.ctrlKey) { view.y -= e.deltaY; return apply(); } zoom(e.deltaY < 0 ? 1.12 : 1/1.12, e.clientX, e.clientY); }, {passive: false});
 $('fit').onclick = fit;
 document.body.classList.add('isflow');
 $('mode').onclick = () => {
@@ -386,10 +363,10 @@ $('mode').onclick = () => {
   $('mode').textContent = mode === 'flow' ? 'Everything' : 'Flow';
   $('mode').setAttribute('aria-pressed', mode === 'all');
   document.body.classList.toggle('isflow', mode === 'flow');
-  sel = null; $('side').hidden = true; draw(true); fit();
+  sel = null; $('side').hidden = true; document.body.classList.remove('side'); draw(true);
+  if (mode === 'flow') fit();
 };
-$('find').oninput = () => draw(true);
-$('reset').onclick = () => { moved = {}; try { localStorage.removeItem(KEY); } catch {} draw(true); fit(); };
+$('find').oninput = $('filter').onchange = () => draw(true);
 
 async function api(path, body) {
   const headers = {'X-Auto': '1'};
@@ -406,6 +383,7 @@ function open(id) {
   const side = $('side'), wall = data.walls.find(x => x.id === sel);
   const n = wall ? {...wall, kind: 'machine'} : data.nodes.find(x => x.id === sel);
   side.hidden = !n;
+  document.body.classList.toggle('side', !!n);
   if (!n) return;
   const name = id => (data.nodes.find(x => x.id === id) || data.walls.find(x => x.id === id))?.title || id;
   const links = data.links.filter(l => l.from === n.id || l.to === n.id);
@@ -461,7 +439,7 @@ async function refresh() {
   }
 }
 refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 4000);
-addEventListener('resize', () => data && fit());
+addEventListener('resize', () => data && mode === 'flow' && fit());
 </script>
 </body>
 </html>

@@ -2,13 +2,13 @@
 
 `/map` on the hub draws every app and machine as a box, with the connections between them.
 
-- **Flow** (what opens first) reads top to bottom: agents and other callers, Argos, then each machine's engine, model and GPU. Cables light only for requests Argos counted; tap an agent to light its own path. The engine comes from what Argos runs for the model; where it doesn't say, the box reads "not named". **Everything** is the full view below.
-- **Walls** are machines (the home screen's list, `/screen`). Inside each, from the top: apps, Argos, model engines, models loaded, GPUs, other containers, models not loaded. Containers come from the agent reports, engines and GPUs from Argos. Apps nobody's agent sees stand in their own wall.
-- **Colour:** green up, orange needs a look, red down, dashed not watched or not loaded. **Find** lights up boxes by name.
-- **Cables** are the known connections (`internal/hub/maplinks.json`). A cable is lit only when something was seen on it: a model request Argos counted in the last hour, an engine answering right now, or an agent reporting in. The rest stay grey.
-- **Bees** are A.U.T.O's jobs: a dot flies out while a look or fix runs, and back for a minute after.
-- **Click a box** for its connections and actions. Actions are the ones on that machine's `agent.yaml` list, run through the same route as the dashboard (pressing a fix is your Yes). "Ask T.I.T.A.N to check" starts T.I.T.A.N's `check` run and nothing else.
-- **Drag** a wall by its name to move it (kept in that browser). Drag the background to pan, wheel or pinch to zoom.
+- **Flow** (what opens first) reads top to bottom: agents and other callers, Argos, then each machine's engine, model and GPU. Cables light only for requests Argos counted; tap an agent to light its own path. The engine comes from what Argos runs for the model; where it doesn't say, the box reads "not named". Engines and GPUs with nothing loaded wait behind one button. **Everything** is the list below.
+- **Cards** are machines (the home screen's list, `/screen`), closed to a summary until tapped. Inside each, from the top: apps, Argos, model engines, models loaded, GPUs, other containers, models not loaded. Containers come from the agent reports, engines and GPUs from Argos. Apps nobody's agent sees stand in their own card. The browser lays the boxes out in a grid, so none can sit on another.
+- **Colour:** green up, orange needs a look, red down, dashed not watched or not loaded. **Find** and the **Active / Problems** filter narrow the cards and open those that match.
+- **Cables** (Flow only) are the known connections (`internal/hub/maplinks.json`). A cable is lit only when something was seen on it: a model request Argos counted in the last hour, an engine answering right now, or an agent reporting in. The rest stay grey.
+- **Bees** are A.U.T.O's jobs: in Flow a dot travels while a look or fix runs; in Everything the box says it is being checked.
+- **Tap a box** for its connections and actions. Actions are the ones on that machine's `agent.yaml` list, run through the same route as the dashboard (pressing a fix is your Yes). "Ask T.I.T.A.N to check" starts T.I.T.A.N's `check` run and nothing else.
+- In Flow, drag to pan, wheel or pinch to zoom.
 
 ## Settings
 
