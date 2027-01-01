@@ -49,6 +49,7 @@ func (h *Hub) Handler() http.Handler {
 		w.Write(screenPage)
 	})
 	mux.HandleFunc("GET /api/screen", h.screenAuth(h.screen))
+	mux.HandleFunc("GET /screen.txt", h.screenAuth(h.screenText))
 	mux.HandleFunc("GET /install.sh", h.installSh)
 	mux.HandleFunc("GET /install.ps1", h.installPs1)
 	mux.HandleFunc("GET /download/{file}", h.download)
