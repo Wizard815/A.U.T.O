@@ -2,11 +2,12 @@
 
 `/map` on the hub draws every app and machine as a box, with the connections between them.
 
-- **Boxes** come from the containers each agent reports, and machines from the home screen's list (`/screen`). Colour: green up, orange needs a look, red down, dashed not watched.
-- **Cables** are the known connections (`internal/hub/maplinks.json`). A cable is lit only when something was seen on it: a model request Argos counted in the last hour, or an agent reporting in. The rest stay grey.
+- **Walls** are machines (the home screen's list, `/screen`). Inside each, from the top: apps, other containers, model engines, models not loaded, GPUs. Containers come from the agent reports, engines and GPUs from Argos. Apps nobody's agent sees stand in their own wall.
+- **Colour:** green up, orange needs a look, red down, dashed not watched or not loaded. **Find** lights up boxes by name.
+- **Cables** are the known connections (`internal/hub/maplinks.json`). A cable is lit only when something was seen on it: a model request Argos counted in the last hour, an engine answering right now, or an agent reporting in. The rest stay grey.
 - **Bees** are A.U.T.O's jobs: a dot flies out while a look or fix runs, and back for a minute after.
 - **Click a box** for its connections and actions. Actions are the ones on that machine's `agent.yaml` list, run through the same route as the dashboard (pressing a fix is your Yes). "Ask T.I.T.A.N to check" starts T.I.T.A.N's `check` run and nothing else.
-- **Drag** boxes to rearrange them (kept in that browser). Drag the background to pan, wheel or pinch to zoom.
+- **Drag** a wall by its name to move it (kept in that browser). Drag the background to pan, wheel or pinch to zoom.
 
 ## Settings
 

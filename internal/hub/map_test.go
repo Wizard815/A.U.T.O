@@ -17,7 +17,7 @@ import (
 func TestHub_Map(t *testing.T) {
 	r := newRig(t)
 	argos := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"traffic":{"apps":[{"client":"FAITH","requests":5}]}}`)
+		io.WriteString(w, `{"pcs":[{"name":"box","gpus":[{"name":"MI50"}]}],"engine":{"models":[{"id":"qwen","state":"ready","nodes":["box"],"cards":["0"],"busy":2}],"stopped":[{"id":"spare"}]},"traffic":{"apps":[{"client":"FAITH","requests":5}]}}`)
 	}))
 	titan := httptest.NewServer(fakes.Titan("test-auto-key-0123456789abcdef"))
 	t.Cleanup(func() { argos.Close(); titan.Close() })
@@ -59,6 +59,23 @@ func TestHub_Map(t *testing.T) {
 	}
 	if !lit {
 		t.Fatalf("faith's model cable isn't lit: %+v", m.Links)
+	}
+
+	// Every engine stands inside its machine's wall, with a cable to Argos that
+	// is lit while it answers; cards and models not loaded are there too.
+	for _, n := range m.Nodes {
+		nodes[n.ID] = n
+	}
+	e := nodes["engine:qwen"]
+	if e.Wall != "machine:box" || e.Wall != nodes["faith"].Wall || nodes["gpu:box/0"].Wall != e.Wall || nodes["engine:spare"].State != "off" || len(m.Walls) != 2 {
+		t.Fatalf("walls: %+v %+v", m.Walls, m.Nodes)
+	}
+	engine := false
+	for _, l := range m.Links {
+		engine = engine || l.From == "engine:qwen" && l.To == "argos" && l.Live
+	}
+	if !engine {
+		t.Fatalf("the engine's cable isn't lit: %+v", m.Links)
 	}
 
 	get := func(path, token string) (*http.Response, string) {

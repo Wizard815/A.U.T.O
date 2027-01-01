@@ -56,9 +56,12 @@ type mapConfig struct {
 type MapNode struct {
 	ID        string          `json:"id"`
 	Title     string          `json:"title"`
-	Kind      string          `json:"kind"` // app, outside, other, machine
+	Kind      string          `json:"kind"` // app, outside, other, engine, gpu
+	Wall      string          `json:"wall"` // the machine's wall it stands in
+	Tier      string          `json:"tier"` // apps, containers, engines, gpus
 	Col       int             `json:"col"`
-	State     string          `json:"state"` // up, warn, down, unknown
+	State     string          `json:"state"` // up, warn, down, unknown, off
+	Detail    string          `json:"detail,omitempty"`
 	Machine   string          `json:"machine,omitempty"`
 	MachineID string          `json:"machine_id,omitempty"`
 	Container string          `json:"container,omitempty"`
@@ -84,8 +87,20 @@ type MapBee struct {
 	Done bool   `json:"done"`
 }
 
+// MapWall is one machine: everything on it stands inside its wall.
+type MapWall struct {
+	ID        string          `json:"id"`
+	Title     string          `json:"title"`
+	State     string          `json:"state"`
+	Detail    string          `json:"detail,omitempty"`
+	MachineID string          `json:"machine_id,omitempty"`
+	Problems  []string        `json:"problems,omitempty"`
+	Actions   []report.Action `json:"actions,omitempty"`
+}
+
 type Map struct {
 	At    int64     `json:"at"`
+	Walls []MapWall `json:"walls"`
 	Nodes []MapNode `json:"nodes"`
 	Links []MapLink `json:"links"`
 	Bees  []MapBee  `json:"bees"`
@@ -129,7 +144,7 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 	if err != nil {
 		return Map{}, err
 	}
-	m := Map{At: time.Now().Unix(), Nodes: []MapNode{}, Links: []MapLink{}, Bees: []MapBee{}}
+	m := Map{At: time.Now().Unix(), Nodes: []MapNode{}, Walls: []MapWall{}, Links: []MapLink{}, Bees: []MapBee{}}
 	byID := map[string]int{}
 	add := func(n MapNode) {
 		byID[n.ID] = len(m.Nodes)
@@ -148,7 +163,22 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		}
 		return strings.ToLower(name)
 	}
-	machineNode := map[string]string{} // canonical name -> node id
+	argos, _, _ := h.Screen.fetch(ctx)
+	machineNode := map[string]string{} // canonical name -> wall id
+	wallAt := map[string]int{}
+	wallFor := func(name string) string {
+		k := canon(name)
+		if id, ok := machineNode[k]; ok {
+			return id
+		}
+		if a := h.Screen.Aliases[strings.ToLower(name)]; a != "" {
+			name = a
+		}
+		id := "machine:" + k
+		machineNode[k], wallAt[id] = id, len(m.Walls)
+		m.Walls = append(m.Walls, MapWall{ID: id, Title: name, State: "unknown"})
+		return id
+	}
 	for _, sn := range screen.Nodes {
 		st := map[string]string{"up": "up", "late": "warn", "down": "down"}[sn.State]
 		if st == "" {
@@ -157,15 +187,18 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		if st == "up" && sn.Worst != "" {
 			st = "warn"
 		}
-		id := "machine:" + canon(sn.Name)
-		machineNode[canon(sn.Name)] = id
-		add(MapNode{ID: id, Title: sn.Name, Kind: "machine", State: st, Problems: sn.Problems})
+		w := wallFor(sn.Name)
+		i := wallAt[w]
+		m.Walls[i].State, m.Walls[i].Problems, m.Walls[i].Detail = st, sn.Problems, sn.Platform
+		for n, g := range sn.GPUs {
+			add(MapNode{ID: fmt.Sprintf("gpu:%s/%d", canon(sn.Name), n), Title: g.Name, Kind: "gpu", Wall: w, Tier: "gpus",
+				State: "up", Detail: gpuDetail(g)})
+		}
 	}
 	for _, mc := range ms {
 		c := card(mc, open)
-		if i, ok := byID[machineNode[canon(mc.Name)]]; ok {
-			m.Nodes[i].MachineID, m.Nodes[i].Actions = mc.ID, untargeted(mc.Actions)
-		}
+		w := wallFor(mc.Name)
+		m.Walls[wallAt[w]].MachineID, m.Walls[wallAt[w]].Actions = mc.ID, untargeted(mc.Actions)
 		for _, ct := range mc.Snapshot.Containers {
 			app := mapApp{ID: "other:" + mc.ID + "/" + ct.Name, Title: ct.Name, Col: 5}
 			kind := "other"
@@ -179,7 +212,11 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 			if _, taken := byID[nid]; taken {
 				nid += "@" + mc.ID
 			}
-			n := MapNode{ID: nid, Title: app.Title, Kind: kind, Col: app.Col, Machine: mc.Name, MachineID: mc.ID, Container: ct.Name,
+			tier := "apps"
+			if kind == "other" {
+				tier = "containers"
+			}
+			n := MapNode{ID: nid, Title: app.Title, Kind: kind, Wall: w, Tier: tier, Col: app.Col, Machine: m.Walls[wallAt[w]].Title, MachineID: mc.ID, Container: ct.Name,
 				State: containerState(ct, c.State)}
 			for _, f := range open {
 				if f.Machine == mc.ID && f.Severity != report.Info && f.Key == "container:"+ct.Name {
@@ -208,7 +245,7 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 	}
 	// A.U.T.O is always on its own map, and so are outside apps a shown app talks to.
 	if _, ok := byID["auto"]; !ok {
-		add(MapNode{ID: "auto", Title: "A.U.T.O", Kind: "app", Col: 1, State: "up"})
+		add(MapNode{ID: "auto", Title: "A.U.T.O", Kind: "app", Wall: "outside", Tier: "apps", Col: 1, State: "up"})
 	}
 	for _, a := range cfg.Apps {
 		if _, ok := byID[a.ID]; ok || !a.Outside {
@@ -218,12 +255,64 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 			_, f := byID[l.From]
 			_, t := byID[l.To]
 			if (l.From == a.ID && t) || (l.To == a.ID && f) {
-				add(MapNode{ID: a.ID, Title: a.Title, Kind: "outside", Col: a.Col, State: "unknown"})
+				add(MapNode{ID: a.ID, Title: a.Title, Kind: "outside", Wall: "outside", Tier: "apps", Col: a.Col, State: "unknown"})
 				break
 			}
 		}
 	}
-	argos, _, _ := h.Screen.fetch(ctx)
+	// One box per model engine Argos has loaded, on the machine whose cards it
+	// uses. Its cable to Argos is lit only while it is answering.
+	home := "outside"
+	if i, ok := byID["argos"]; ok {
+		home = m.Nodes[i].Wall
+	}
+	for _, e := range argos.Engine.Models {
+		w := home
+		if len(e.Nodes) > 0 {
+			w = wallFor(e.Nodes[0])
+		} else if len(argos.PCs) > 0 {
+			w = wallFor(argos.PCs[0].Name)
+		}
+		var d []string
+		switch {
+		case e.OnCPU:
+			d = append(d, "CPU")
+		case len(e.Cards) > 0:
+			d = append(d, "GPU "+strings.Join(e.Cards, "+"))
+		}
+		if len(e.Nodes) > 1 {
+			d = append(d, "split over "+strings.Join(e.Nodes, ", "))
+		}
+		if e.SizeGiB > 0 {
+			d = append(d, fmt.Sprintf("%.0f GiB", e.SizeGiB))
+		}
+		st := "up"
+		switch {
+		case e.Crashed:
+			st, d = "down", append(d, "crashed")
+		case e.Busy > 0:
+			d = append(d, fmt.Sprintf("answering %d", e.Busy))
+		case e.State != "" && e.State != "ready" && e.State != "running":
+			st, d = "warn", append(d, e.State)
+		default:
+			d = append(d, "idle")
+		}
+		add(MapNode{ID: "engine:" + e.ID, Title: e.ID, Kind: "engine", Wall: w, Tier: "engines", State: st, Detail: strings.Join(d, " · ")})
+		if _, ok := byID["argos"]; ok {
+			m.Links = append(m.Links, MapLink{From: "engine:" + e.ID, To: "argos", Label: "engine", Live: e.Busy > 0})
+		}
+	}
+	for _, e := range argos.Engine.Stopped {
+		add(MapNode{ID: "engine:" + e.ID, Title: e.ID, Kind: "engine", Wall: home, Tier: "stopped", State: "off", Detail: "not loaded"})
+	}
+	for _, n := range m.Nodes {
+		if n.Wall == "outside" {
+			if _, ok := wallAt["outside"]; !ok {
+				wallAt["outside"] = len(m.Walls)
+				m.Walls = append(m.Walls, MapWall{ID: "outside", Title: "Not seen by an agent", State: "unknown"})
+			}
+		}
+	}
 	traffic := map[string]int{}
 	for _, t := range argos.Traffic.Apps {
 		traffic[mapKey(t.Client)] += t.Requests
@@ -269,6 +358,20 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 	return m, nil
 }
 
+func gpuDetail(g ScreenGPU) string {
+	var d []string
+	if g.Util != nil {
+		d = append(d, fmt.Sprintf("%.0f%%", *g.Util))
+	}
+	if g.MemUsed != nil && g.MemTotal != nil && *g.MemTotal > 0 {
+		d = append(d, fmt.Sprintf("%.0f/%.0f GiB", *g.MemUsed/1024, *g.MemTotal/1024))
+	}
+	if g.Temp != nil {
+		d = append(d, fmt.Sprintf("%.0f °C", *g.Temp))
+	}
+	return strings.Join(d, " · ")
+}
+
 func containerState(c report.Container, machine string) string {
 	if machine != "up" && machine != "late" {
 		return "unknown"
@@ -295,7 +398,10 @@ func untargeted(as []report.Action) (out []report.Action) {
 // lookOnly drops everything the embed view has no business showing.
 func (m Map) lookOnly() Map {
 	for i, n := range m.Nodes {
-		m.Nodes[i] = MapNode{ID: n.ID, Title: n.Title, Kind: n.Kind, Col: n.Col, State: n.State, Machine: n.Machine}
+		m.Nodes[i] = MapNode{ID: n.ID, Title: n.Title, Kind: n.Kind, Wall: n.Wall, Tier: n.Tier, Col: n.Col, State: n.State, Detail: n.Detail, Machine: n.Machine}
+	}
+	for i, w := range m.Walls {
+		m.Walls[i] = MapWall{ID: w.ID, Title: w.Title, State: w.State}
 	}
 	for i := range m.Bees {
 		m.Bees[i].What = ""

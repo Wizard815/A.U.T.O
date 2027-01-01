@@ -135,7 +135,13 @@ type argosOverview struct {
 			Nodes   []string `json:"nodes"`
 			Busy    int      `json:"busy"`
 			Crashed bool     `json:"crashed"`
+			Cards   []string `json:"cards"`
+			SizeGiB float64  `json:"size_gib"`
+			OnCPU   bool     `json:"on_cpu"`
 		} `json:"models"`
+		Stopped []struct {
+			ID string `json:"id"`
+		} `json:"stopped"`
 		Queue []struct {
 			Model  string  `json:"model"`
 			Waited float64 `json:"waited_seconds"`
