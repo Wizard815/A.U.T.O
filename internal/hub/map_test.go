@@ -164,6 +164,18 @@ func TestHub_Map(t *testing.T) {
 	}
 }
 
+// What was asked stays on the map after Argos's short list moves on.
+func TestHub_MapRemembersUses(t *testing.T) {
+	h := &Hub{}
+	h.seenUses("faith", []string{"engine:a"}, 100)
+	if got := h.seenUses("faith", nil, 100+3600); len(got) != 1 {
+		t.Fatalf("forgotten after an hour: %v", got)
+	}
+	if got := h.seenUses("faith", nil, 100+seenFor+1); len(got) != 0 {
+		t.Fatalf("still there after a day: %v", got)
+	}
+}
+
 // Containers are sorted by purpose, and a database is storage whoever owns it.
 func TestHub_MapGroups(t *testing.T) {
 	var cfg mapConfig

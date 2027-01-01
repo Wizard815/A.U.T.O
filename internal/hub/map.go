@@ -63,6 +63,12 @@ type mapConfig struct {
 	// TitanOn gives T.I.T.A.N's service ids for what it watches on other
 	// machines, by machine and then container or title.
 	TitanOn map[string]map[string]string `json:"titan_on"`
+	// SetUp is which apps are set up to use which models (a part of the model
+	// id), so the map says so even when nothing asked lately.
+	SetUp []struct {
+		App   string `json:"app"`
+		Model string `json:"model"`
+	} `json:"set_up"`
 	// Known are things that are really there but that no agent reports: VMs,
 	// host services, machines with no agent. They show as not reporting.
 	Known []struct {
@@ -116,10 +122,12 @@ type MapNode struct {
 	Requests int      `json:"requests,omitempty"` // model requests in the last hour
 	Last     int64    `json:"last,omitempty"`     // when it last asked
 	Uses     []string `json:"uses,omitempty"`     // the models its newest requests went to
+	SetFor   []string `json:"set_for,omitempty"`  // models it is set up to use
 	Busy     int      `json:"busy,omitempty"`     // requests a model is answering now
 	Engine   string   `json:"engine,omitempty"`   // the engine box a model runs in, when known
 	GPUs     []string `json:"gpus,omitempty"`     // the GPU boxes it sits on
-	Group    string   `json:"group,omitempty"`    // what an app or container is for
+	SizeGiB  float64  `json:"size_gib,omitempty"`
+	Group    string   `json:"group,omitempty"` // what an app or container is for
 }
 
 type MapLink struct {
@@ -400,6 +408,7 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 			d = append(d, "idle")
 		}
 		node := MapNode{ID: "engine:" + e.ID, Title: e.ID, Kind: "engine", Wall: w, Tier: "models", State: st, Detail: strings.Join(d, " · "), Busy: e.Busy}
+		node.SizeGiB = e.SizeGiB
 		node.Engine = engineOf(cfg, m.Nodes, w, e.ID, cmds[e.ID], e.Nodes)
 		for _, c := range e.Cards {
 			if id := gpuOf(screen, canon, m.Walls[wallAt[w]].Title, c); id != "" && !e.OnCPU {
@@ -409,6 +418,25 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		add(node)
 		if _, ok := byID["argos"]; ok {
 			m.Links = append(m.Links, MapLink{From: "engine:" + e.ID, To: "argos", Label: "model", Live: e.Busy > 0})
+		}
+	}
+	// Who uses which model: what was seen in the last day (Argos lists only a
+	// few requests, so one busy caller would push the rest out), then what is
+	// set up here.
+	for i, n := range m.Nodes {
+		if n.Tier == "apps" || n.Tier == "server" {
+			m.Nodes[i].Uses = h.seenUses(n.ID, n.Uses, m.At)
+		}
+	}
+	for _, set := range cfg.SetUp {
+		i, ok := byID[set.App]
+		if !ok {
+			continue
+		}
+		for _, x := range m.Nodes {
+			if x.Tier == "models" && strings.Contains(strings.ToLower(x.Title), strings.ToLower(set.Model)) && !slices.Contains(m.Nodes[i].Uses, x.ID) {
+				m.Nodes[i].SetFor = append(m.Nodes[i].SetFor, x.ID)
+			}
 		}
 	}
 	for _, e := range argos.Engine.Stopped {
@@ -519,6 +547,35 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 	return m, nil
 }
 
+// seenFor is how long the map remembers that an app asked a model.
+const seenFor = 24 * 60 * 60
+
+// seenUses adds now's requests to what was seen for this box and returns what
+// is still remembered. Kept in memory: a restart starts over.
+func (h *Hub) seenUses(app string, now []string, at int64) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.mapSeen == nil {
+		h.mapSeen = map[string]map[string]int64{}
+	}
+	if len(now) > 0 && h.mapSeen[app] == nil {
+		h.mapSeen[app] = map[string]int64{}
+	}
+	for _, id := range now {
+		h.mapSeen[app][id] = at
+	}
+	var out []string
+	for id, t := range h.mapSeen[app] {
+		if at-t > seenFor {
+			delete(h.mapSeen[app], id)
+			continue
+		}
+		out = append(out, id)
+	}
+	slices.Sort(out)
+	return out
+}
+
 // modelCommands asks the Argos engine what it runs for each loaded model.
 func (h *Hub) modelCommands(ctx context.Context) map[string]string {
 	out := map[string]string{}
@@ -605,7 +662,7 @@ func gpuDetail(g ScreenGPU) string {
 		d = append(d, fmt.Sprintf("%.0f%%", *g.Util))
 	}
 	if g.MemUsed != nil && g.MemTotal != nil && *g.MemTotal > 0 {
-		d = append(d, fmt.Sprintf("%.0f/%.0f GiB", *g.MemUsed/1024, *g.MemTotal/1024))
+		d = append(d, fmt.Sprintf("%.1f of %.0f GB", *g.MemUsed/1024, *g.MemTotal/1024))
 	}
 	if g.Temp != nil {
 		d = append(d, fmt.Sprintf("%.0f °C", *g.Temp))

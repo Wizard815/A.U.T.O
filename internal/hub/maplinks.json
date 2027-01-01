@@ -25,6 +25,10 @@
       "Upstream Manager": "kuma-46"
     }
   },
+  "set_up": [
+    {"app": "faith", "model": "codebox-gemma-4-e2b"},
+    {"app": "homeassistant", "model": "gemma-4-e2b"}
+  ],
   "known": [
     {
       "machine": "Home Assistant",

@@ -62,6 +62,7 @@ type Hub struct {
 	busy    map[int64]bool                // incidents the chat model is on
 	// syslogBacklog is firewall records Overseer didn't take yet.
 	syslogBacklog []map[string]any
+	mapSeen       map[string]map[string]int64 // map box -> model box -> last asked
 }
 
 func New(d *db.DB, b *brain.Brain, s Settings, l *log.Logger) *Hub {

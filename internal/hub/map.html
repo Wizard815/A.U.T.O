@@ -62,6 +62,8 @@ pre{background:#17181a;border:1px solid var(--line);border-radius:8px;padding:8p
 body:not(.isflow) #mini,body.side #mini{display:none}
 @media (max-width:600px){#mini{width:130px;height:92px}}
 .head{cursor:zoom-in}
+.node rect.track{fill:#17181a;stroke:none;rx:2}.node rect.full{fill:#5b8fd9;stroke:none;rx:2;filter:none}
+.f-cable.set{stroke:#5b8fd9;stroke-width:2.4;stroke-dasharray:none;opacity:1}
 .panel>rect{fill:#2a2d31;stroke:#4a4f56;stroke-width:1.5}
 .panel .head text{fill:var(--text);font-size:15px;font-weight:700}
 body.isflow #list,body:not(.isflow) svg,body:not(.isflow) #fit{display:none}
@@ -145,14 +147,15 @@ const cut = new Map();
 function drawMap() {
   const byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
   const agents = AGENTS.map(id => byId[id]).filter(Boolean);
-  const callers = data.nodes.filter(n => n.requests && !AGENTS.includes(n.id) && n.id !== 'argos').sort((a, b) => a.title.localeCompare(b.title));
+  const callers = data.nodes.filter(n => (n.requests || n.uses?.length || n.set_for?.length) && !AGENTS.includes(n.id) && n.id !== 'argos').sort((a, b) => a.title.localeCompare(b.title));
   const models = data.nodes.filter(n => n.tier === 'models');
   // The path of what is picked: the asker, its models, their engines and GPUs.
+  const asks = (c, m) => c.uses?.includes(m.id) || c.set_for?.includes(m.id);
   const picked = byId[sel], on = picked ? new Set([picked.id, 'argos']) : null;
   if (on) {
-    for (const m of models) if (picked.uses?.includes(m.id) || picked.id === m.id || picked.id === m.engine || m.gpus?.includes(picked.id)) {
+    for (const m of models) if (asks(picked, m) || picked.id === m.id || picked.id === m.engine || m.gpus?.includes(picked.id)) {
       [m.id, m.engine, ...(m.gpus || [])].forEach(x => on.add(x));
-      for (const c of [...agents, ...callers]) if (c.uses?.includes(m.id) && picked.tier !== 'apps') on.add(c.id);
+      for (const c of [...agents, ...callers]) if (asks(c, m) && picked.tier !== 'apps') on.add(c.id);
     }
   }
   const dim = (...ids) => on && !ids.every(i => on.has(i)) ? ' dim' : '';
@@ -181,7 +184,7 @@ function drawMap() {
     if (live && count) p.style.strokeWidth = Math.min(6, 2 + Math.log10(count)*1.6);
   };
   const doing = n => n.id === 'auto' && data.bees.some(b => !b.done) ? 'looking: ' + (data.bees.find(b => !b.done).what || 'a job') :
-    n.requests ? `asked ${ago(n.last)}` : n.state === 'unknown' ? 'not watched' : n.state === 'up' ? 'quiet this hour' : stateWord[n.state];
+    n.requests ? `asked ${ago(n.last)}` : n.uses?.length ? 'asked in the last day' : n.set_for?.length ? 'set up to use a model' : n.state === 'unknown' ? 'not watched' : n.state === 'up' ? 'quiet this hour' : stateWord[n.state];
 
   const argos = byId.argos, home = argos?.wall, rank = w => w.id === home ? 0 : w.id === 'outside' ? 2 : 1;
   const columns = [...data.walls].filter(w => data.nodes.some(n => n.wall === w.id && !AGENTS.includes(n.id) && n.id !== 'argos') || w.id !== 'outside')
@@ -242,13 +245,21 @@ function drawMap() {
       y += 20;
     }
     for (const m of [...ms].sort((a, b) => a.title.localeCompare(b.title))) {
-      const e = byId[m.engine], gs = (m.gpus || []).map(i => byId[i]).filter(Boolean), live = used(m), at = y + 29, fast = m.busy > 0 ? ' now' : '';
+      const e = byId[m.engine], gs = (m.gpus || []).map(i => byId[i]).filter(Boolean), live = used(m), at = y + 29, fast = m.busy > 0 ? ' now' : !live && askers.some(c => asks(c, m)) ? ' set' : '';
       if (argos) wire([[mid, argosY + 60], [mid, bus], [left + 16, bus], [left + 16, at], [left + 32, at]], live, fast + dim(m.id));
       box(e, left + 34, y, 160, 58, 'engine ' + (e?.state || 'unknown'), e ? e.title : 'engine', e ? '' : 'not named', m.engine);
       wire([[left + 194, at], [left + 208, at]], live, fast + dim(m.id));
-      box(m, left + 210, y, 240, 58, 'engine ' + m.state, m.title.replace(/^codebox-/, ''), m.busy ? `answering ${m.busy}` : live ? 'used this hour' : 'loaded, idle');
+      // How much room it takes, then who it is for.
+      const users = askers.filter(c => asks(c, m)).map(c => c.title);
+      const size = m.size_gib >= 0.5 ? `${m.size_gib.toFixed(1)} GB · ` : '';
+      box(m, left + 210, y, 240, 58, 'engine ' + m.state, m.title.replace(/^codebox-/, ''), size + (m.busy ? `answering ${m.busy}` : users.length ? 'for ' + users.join(', ') : 'loaded, idle'));
       wire([[left + 450, at], [left + 464, at]], live, fast + dim(m.id));
-      box(gs[0], left + 466, y, 136, 58, 'gpu up', gs.length ? gs.map(x => x.title).join(' + ') : 'CPU', gs[0]?.detail.split(' · ')[1] || '', gs[0]?.id || m.id);
+      const card = gs[0]?.detail.match(/([\d.]+) of (\d+) GB/);
+      const gb = box(gs[0], left + 466, y, 136, 58, 'gpu up', gs.length ? gs.map(x => x.title.replace(/^NVIDIA /, '')).join(' + ') : 'CPU', card ? card[0] + ' used' : '', gs[0]?.id || m.id);
+      if (card) { // how full the card is
+        el('rect', {class: 'track', x: 12, y: 49, width: 112, height: 4}, gb);
+        el('rect', {class: 'full', x: 12, y: 49, width: Math.min(112, 112*card[1]/card[2]), height: 4}, gb);
+      }
       y += 68;
     }
     const chips = (list, x, per, cls) => {
