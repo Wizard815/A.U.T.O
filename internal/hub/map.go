@@ -107,7 +107,7 @@ func (h *Hub) mapConfig() (mapConfig, error) {
 	return c, nil
 }
 
-func plain(s string) string {
+func mapKey(s string) string {
 	return strings.NewReplacer(".", "", "-", "", "_", "").Replace(strings.ToLower(s))
 }
 
@@ -170,7 +170,7 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 			app := mapApp{ID: "other:" + mc.ID + "/" + ct.Name, Title: ct.Name, Col: 5}
 			kind := "other"
 			for _, a := range cfg.Apps {
-				if slices.ContainsFunc(a.Match, func(s string) bool { return plain(s) == plain(ct.Name) }) {
+				if slices.ContainsFunc(a.Match, func(s string) bool { return mapKey(s) == mapKey(ct.Name) }) {
 					app, kind = a, "app"
 					break
 				}
@@ -226,7 +226,7 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 	argos, _, _ := h.Screen.fetch(ctx)
 	traffic := map[string]int{}
 	for _, t := range argos.Traffic.Apps {
-		traffic[plain(t.Client)] += t.Requests
+		traffic[mapKey(t.Client)] += t.Requests
 	}
 	for _, l := range cfg.Links {
 		f, ok1 := byID[l.From]
@@ -238,7 +238,7 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		if l.To == "argos" {
 			app := m.Nodes[f]
 			for _, name := range []string{app.ID, app.Title, app.Container} {
-				if n := traffic[plain(name)]; name != "" && n > 0 {
+				if n := traffic[mapKey(name)]; name != "" && n > 0 {
 					out.Live, out.Count = true, n
 					break
 				}
