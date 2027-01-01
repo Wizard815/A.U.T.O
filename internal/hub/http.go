@@ -41,6 +41,14 @@ func (h *Hub) Handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Write(page)
 	})
+	// The home screen (screen.go): read only.
+	mux.HandleFunc("GET /screen", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Write(screenPage)
+	})
+	mux.HandleFunc("GET /api/screen", h.screenAuth(h.screen))
 	mux.HandleFunc("GET /install.sh", h.installSh)
 	mux.HandleFunc("GET /install.ps1", h.installPs1)
 	mux.HandleFunc("GET /download/{file}", h.download)

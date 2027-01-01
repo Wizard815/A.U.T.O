@@ -117,6 +117,10 @@ func newHub(d *db.DB) *hub.Hub {
 		Limits:   rules.Limits{},
 	}
 	h := hub.New(d, b, s, log.New(os.Stderr, "auto ", log.LstdFlags))
+	h.Screen.ArgosURL = env("AUTO_SCREEN_ARGOS_URL", strings.TrimSuffix(strings.TrimRight(b.Models.URL, "/"), "/v1"))
+	h.Screen.ArgosKey = b.Models.APIKey
+	h.Screen.WorkshopURL, h.Screen.WorkshopKey = env("AUTO_WORKSHOP_URL", ""), env("AUTO_WORKSHOP_READ_TOKEN", "")
+	h.Screen.Nodes, h.Screen.Aliases = hub.ParseScreenNames(env("AUTO_SCREEN_NODES", ""), env("AUTO_SCREEN_ALIASES", ""))
 	keys, err := gateway.KeysFromEnv("AUTO")
 	if err != nil {
 		log.Fatalf("run gateway: %v", err)

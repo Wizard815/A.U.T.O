@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home screen · A.U.T.O</title>
+<style>
+:root{--bg:#0d1014;--card:#161b22;--line:#262d37;--text:#e8edf4;--dim:#8a94a3;--ok:#3ecf8e;--warn:#f2b84b;--bad:#f06a6a;--accent:#5aa9ff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:15px/1.4 system-ui,sans-serif;padding:20px;min-height:100vh;display:flex;flex-direction:column;gap:16px}
+header{display:flex;align-items:center;gap:16px}
+.beacon{width:18px;height:18px;border-radius:50%;flex:none;background:var(--dim)}
+.ok .beacon{background:var(--ok)}.warn .beacon{background:var(--warn)}.bad .beacon{background:var(--bad)}
+h1{font-size:28px;font-weight:600;flex:1}
+#clock{font-size:28px;font-variant-numeric:tabular-nums;color:var(--dim)}
+.nodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+h2{font-size:18px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.state{font-size:12px;border-radius:99px;padding:2px 10px;border:1px solid currentColor;font-weight:500}
+.s-up{color:var(--ok)}.s-late,.s-new{color:var(--warn)}.s-down{color:var(--bad)}.s-nodata,.s-gone{color:var(--dim)}
+.bar{display:grid;grid-template-columns:44px 1fr 64px;gap:8px;align-items:center;color:var(--dim);font-size:13px}
+.track{height:7px;border-radius:9px;background:var(--line);overflow:hidden}
+.track i{display:block;height:100%;background:var(--accent)}
+.track i.hi{background:var(--warn)}.track i.max{background:var(--bad)}
+.bar b{white-space:nowrap;color:var(--text);font-weight:500;text-align:right;font-variant-numeric:tabular-nums}
+.gpu{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.gpu p{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:4px}
+.dim{color:var(--dim)}
+.problem{margin-top:8px;color:var(--warn);font-size:13px}
+.lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;flex:1}
+ul{list-style:none}
+li{padding:8px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:0 12px}
+li:first-child{border-top:0}
+li span{overflow-wrap:anywhere}
+li small{color:var(--dim);font-size:12px}
+li small.r{text-align:right}
+footer{color:var(--dim);font-size:13px;display:flex;gap:16px;flex-wrap:wrap}
+#stale{color:var(--bad)}
+</style>
+<body class="">
+<header><span class="beacon"></span><h1 id="head">Loading…</h1><span id="clock"></span></header>
+<section class="nodes" id="nodes"></section>
+<section class="lists">
+  <div class="card"><h2>Doing now</h2><ul id="doing"></ul></div>
+  <div class="card"><h2>Needs you</h2><ul id="needs"></ul></div>
+  <div class="card"><h2>Recently</h2><ul id="recent"></ul></div>
+</section>
+<footer><span id="hour"></span><span id="sources"></span><span id="stale"></span></footer>
+<script>
+// A kiosk browser has no sign-in: open /screen#token=<read token> once.
+const m = location.hash.match(/token=([^&]+)/);
+if (m) { localStorage.setItem('auto_screen_token', decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname); }
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const ago = ts => { if (!ts) return ''; const s = Math.max(0, Date.now()/1000 - ts);
+  return s < 90 ? 'now' : s < 3600 ? Math.round(s/60)+' min' : s < 86400 ? Math.round(s/3600)+' h' : Math.round(s/86400)+' d'; };
+const STATE = {up:'up', late:'late', down:'down', new:'new', gone:'unplugged', nodata:'no data'};
+
+function bar(label, pct, value) {
+  const d = el('div', 'bar'); d.append(el('span', '', label));
+  const t = el('div', 'track'), i = el('i', pct >= 92 ? 'max' : pct >= 80 ? 'hi' : '');
+  i.style.width = Math.min(100, Math.max(0, pct)) + '%'; t.append(i);
+  d.append(t, el('b', '', value ?? Math.round(pct) + '%')); return d;
+}
+function nodeCard(n) {
+  const c = el('div', 'card'), h = el('h2'); h.append(el('span', '', n.name), el('span', 'state s-' + n.state, STATE[n.state] || n.state)); c.append(h);
+  if (n.cpu != null) c.append(bar('CPU', n.cpu));
+  if (n.mem != null) c.append(bar('RAM', n.mem));
+  if (n.disk != null) c.append(bar('Disk', n.disk));
+  if (n.temp != null) c.append(bar('Temp', n.temp, Math.round(n.temp) + ' °C'));
+  for (const g of n.gpus) {
+    const d = el('div', 'gpu'), p = el('p');
+    p.append(el('span', '', g.name), el('span', 'dim', [g.temp_c != null ? Math.round(g.temp_c)+' °C' : '', g.power_w != null ? Math.round(g.power_w)+' W' : ''].filter(Boolean).join(' · ')));
+    d.append(p);
+    if (g.util != null) d.append(bar('Busy', g.util));
+    if (g.mem_total_mb) d.append(bar('VRAM', 100*g.mem_used_mb/g.mem_total_mb, (g.mem_used_mb/1024).toFixed(0)+'/'+(g.mem_total_mb/1024).toFixed(0)+' G'));
+    c.append(d);
+  }
+  for (const p of n.problems.slice(0, 3)) c.append(el('div', 'problem', p));
+  if (n.state === 'nodata') c.append(el('div', 'dim', 'Nothing reports this machine yet.'));
+  if (n.state === 'down') c.append(el('div', 'dim', 'Last report ' + ago(n.last_seen) + ' ago.'));
+  if (n.runs) c.append(el('div', 'dim', n.runs + ' Workshop run' + (n.runs > 1 ? 's' : '')));
+  return c;
+}
+function list(id, items, empty, max) {
+  const ul = $(id); ul.replaceChildren();
+  if (!items.length) { const li = el('li'); li.append(el('span', 'dim', empty)); ul.append(li); return; }
+  for (const x of items.slice(0, max)) {
+    const li = el('li');
+    li.append(el('span', '', x.text), el('small', 'r', x.where || ''), el('small', '', [x.who, x.detail].filter(Boolean).join(' · ')), el('small', 'r', ago(x.ts)));
+    ul.append(li);
+  }
+  if (items.length > max) { const li = el('li'); li.append(el('span', 'dim', '+' + (items.length - max) + ' more')); ul.append(li); }
+}
+let last = 0;
+async function load() {
+  try {
+    const tok = localStorage.getItem('auto_screen_token');
+    const r = await fetch('/api/screen', {headers: tok ? {Authorization: 'Bearer ' + tok} : {}, signal: AbortSignal.timeout(8000)});
+    if (r.status === 401) { document.body.className = 'warn'; $('head').textContent = 'Sign in on the A.U.T.O page, then open this again'; return; }
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json(); last = Date.now();
+    document.body.className = d.level; $('head').textContent = d.headline;
+    $('nodes').replaceChildren(...d.nodes.map(nodeCard));
+    list('doing', d.doing, 'Nothing running.', 9);
+    list('needs', d.needs, 'Nothing needs you.', 7);
+    list('recent', d.recent, 'No events yet.', 8);
+    $('hour').textContent = d.last_hour ? `Last hour: ${d.last_hour.requests} model requests, ${d.last_hour.errors} error${d.last_hour.errors === 1 ? "" : "s"}` : '';
+    $('sources').textContent = d.sources.map(s => s.name + (s.ok ? ' ✓' : ' ✗ ' + s.error)).join('   ');
+  } catch (e) { /* the stale line says so */ }
+}
+function tick() {
+  $('clock').textContent = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  const old = last && Date.now() - last > 30000;
+  $('stale').textContent = old ? 'No answer from A.U.T.O for ' + Math.round((Date.now()-last)/1000) + ' s. These numbers are old.' : '';
+  if (old) document.body.className = 'bad';
+}
+load(); tick(); setInterval(load, 5000); setInterval(tick, 1000);
+</script>
+</body>
+</html>

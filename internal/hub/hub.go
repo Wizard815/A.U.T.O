@@ -47,6 +47,8 @@ type Hub struct {
 	Log   *log.Logger
 	// Gateway is the run gateway (docs/gateway.md); nil or keyless is off.
 	Gateway *gateway.Gateway
+	// Screen is the home screen's other sources (screen.go).
+	Screen Screen
 	// Syslog is the firewalls' syslog (AUTO_SYSLOG_ADDR); nil is off.
 	Syslog *Syslog
 
