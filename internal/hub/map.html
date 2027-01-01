@@ -47,6 +47,7 @@ aside h2{margin:0;font-size:17px;flex:1}
 .wall .name{fill:var(--text);font-size:19px;font-weight:700;letter-spacing:.06em}
 .wall .tier{fill:var(--dim);font-size:11px;letter-spacing:.14em}
 .wall .head{cursor:pointer}
+.fold{cursor:pointer}.fold rect{fill:var(--panel);stroke:var(--line)}.fold text{fill:var(--text);font-size:12px;text-anchor:middle}
 .node.off rect{stroke-dasharray:3 4;opacity:.7}.node.off text{fill:var(--dim)}
 .node.engine rect{fill:#1f2a3a}.node.gpu rect{fill:#2b2438}
 .node.miss{opacity:.15}.node.hit rect{stroke:var(--bee);filter:drop-shadow(0 0 8px var(--bee))}
@@ -69,6 +70,7 @@ const token = new URLSearchParams(location.hash.slice(1)).get('token') || '';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const W = 178, H = 62, NS = 'http://www.w3.org/2000/svg';
+const opened = new Set(); // walls whose models-not-loaded list is open
 let data = null, sel = null, drawn = '', fitted = false, view = {x:0, y:0, k:1};
 const KEY = 'auto-map-walls';
 let moved = {}; try { moved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
@@ -92,7 +94,9 @@ function layout() {
     for (const [key, label, bw, bh] of TIERS) {
       const list = mine.filter(n => n.tier === key).sort((a, b) => a.col - b.col || a.title.localeCompare(b.title));
       if (!list.length) continue;
-      tiers.push({label: `${label} · ${list.length}`, y}); y += 12;
+      const fold = key === 'stopped' && !opened.has(w.id);
+      tiers.push({label: `${label} · ${list.length}`, y, toggle: key === 'stopped' ? w.id : null, open: !fold}); y += 12;
+      if (fold) { y += 36; continue; }
       list.forEach((n, i) => pos[n.id] = {x: at.x + PAD + (i % cols)*(bw + GAP), y: at.y + y + Math.floor(i/cols)*(bh + GAP), w: bw, h: bh});
       y += Math.ceil(list.length/cols)*(bh + GAP) + 16;
     }
@@ -125,6 +129,7 @@ function draw(force) {
   const sig = JSON.stringify([data.walls, data.nodes, data.links, data.bees, sel, q]);
   if (!force && sig === drawn) return;
   drawn = sig;
+  if (q) for (const n of data.nodes) if (n.tier === 'stopped' && n.title.toLowerCase().includes(q)) opened.add(n.wall);
   const {pos, walls} = layout();
   for (const id of ['walls', 'cables', 'bees', 'nodes']) $(id).replaceChildren();
   for (const w of walls) {
@@ -133,7 +138,18 @@ function draw(force) {
     const head = el('g', {class: 'head', 'data-id': w.id, tabindex: 0, role: 'button', 'aria-label': w.title}, g);
     el('rect', {x: w.x, y: w.y, width: w.w, height: 40, fill: 'transparent'}, head);
     el('text', {class: 'name', x: w.x + PAD, y: w.y + 31}, head).textContent = w.title;
-    for (const t of w.tiers) el('text', {class: 'tier', x: w.x + PAD, y: w.y + t.y + 4}, g).textContent = t.label;
+    for (const t of w.tiers) {
+      const text = el('text', {class: 'tier', x: w.x + PAD, y: w.y + t.y + 4}, g);
+      text.textContent = t.label;
+      if (!t.toggle) continue;
+      // The long list of models not loaded stays folded until asked for.
+      const b = el('g', {class: 'fold', 'data-fold': t.toggle, tabindex: 0, role: 'button', 'aria-expanded': t.open, 'aria-label': 'Models not loaded'}, g);
+      el('rect', {x: w.x + PAD, y: w.y + t.y + 10, width: 90, height: 20, rx: 6}, b);
+      el('text', {x: w.x + PAD + 45, y: w.y + t.y + 24}, b).textContent = t.open ? 'Hide' : 'Show all';
+      const flip = () => { opened.has(t.toggle) ? opened.delete(t.toggle) : opened.add(t.toggle); draw(true); };
+      b.addEventListener('click', flip);
+      b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+    }
     head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(w.id); } });
   }
   for (const l of data.links) {
@@ -186,6 +202,7 @@ const svg = $('svg'), touches = new Map();
 let drag = null, pinch = 0;
 function zoom(f, cx, cy) { const k = Math.max(.1, Math.min(2.5, view.k*f)); view.x = cx - (cx - view.x)*k/view.k; view.y = cy - (cy - view.y)*k/view.k; view.k = k; apply(); }
 svg.addEventListener('pointerdown', e => {
+  if (e.target.closest('.fold')) return; // let the button have its click
   touches.set(e.pointerId, {x: e.clientX, y: e.clientY}); svg.setPointerCapture(e.pointerId);
   const id = e.target.closest('.node, .head')?.dataset.id;
   const wall = e.target.closest('.head')?.dataset.id, at = wall && layout().walls.find(w => w.id === wall);

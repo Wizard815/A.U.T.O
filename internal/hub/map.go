@@ -180,6 +180,20 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		m.Walls = append(m.Walls, MapWall{ID: id, Title: name, State: "unknown"})
 		return id
 	}
+	// onPC finds the machine an engine node or a model name belongs to when
+	// Argos only says it in the name: "codebox-t400", "codebox-gemma-...".
+	onPC := func(name string) (string, bool) {
+		if a := h.Screen.Aliases[strings.ToLower(name)]; a != "" {
+			name = a
+		}
+		best := ""
+		for k := range machineNode {
+			if (strings.ToLower(name) == k || strings.HasPrefix(strings.ToLower(name), k+"-")) && len(k) > len(best) {
+				best = k
+			}
+		}
+		return machineNode[best], best != ""
+	}
 	for _, sn := range screen.Nodes {
 		st := map[string]string{"up": "up", "late": "warn", "down": "down"}[sn.State]
 		if st == "" {
@@ -272,17 +286,28 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 	}
 	for _, e := range argos.Engine.Models {
 		w := home
-		if len(e.Nodes) > 0 {
-			w = wallFor(e.Nodes[0])
-		} else if len(argos.PCs) > 0 {
+		if len(argos.PCs) > 0 {
 			w = wallFor(argos.PCs[0].Name)
+		}
+		if len(e.Nodes) > 0 {
+			if pc, ok := onPC(e.Nodes[0]); ok {
+				w = pc
+			} else {
+				w = wallFor(e.Nodes[0])
+			}
+		} else if pc, ok := onPC(e.ID); ok {
+			w = pc
 		}
 		var d []string
 		switch {
 		case e.OnCPU:
 			d = append(d, "CPU")
 		case len(e.Cards) > 0:
-			d = append(d, "GPU "+strings.Join(e.Cards, "+"))
+			var cards []string
+			for _, c := range e.Cards {
+				cards = append(cards, c[strings.LastIndex(c, ":")+1:]) // "codebox-t400:0" is card 0 there
+			}
+			d = append(d, "GPU "+strings.Join(cards, "+"))
 		}
 		if len(e.Nodes) > 1 {
 			d = append(d, "split over "+strings.Join(e.Nodes, ", "))
@@ -307,7 +332,7 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		}
 	}
 	for _, e := range argos.Engine.Stopped {
-		add(MapNode{ID: "engine:" + e.ID, Title: e.ID, Kind: "engine", Wall: home, Tier: "stopped", State: "off", Detail: "not loaded"})
+		add(MapNode{ID: "engine:" + e.ID, Title: e.ID, Kind: "engine", Wall: wallOr(onPC, e.ID, home), Tier: "stopped", State: "off", Detail: "not loaded"})
 	}
 	for _, n := range m.Nodes {
 		if n.Wall == "outside" {
@@ -319,7 +344,13 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 	}
 	traffic := map[string]int{}
 	for _, t := range argos.Traffic.Apps {
-		traffic[mapKey(t.Client)] += t.Requests
+		// "key / app": the app's own name, unless it is only "node".
+		parts := strings.Split(t.Client, " / ")
+		name := parts[len(parts)-1]
+		if name == "node" {
+			name = parts[0]
+		}
+		traffic[mapKey(name)] += t.Requests
 	}
 	for _, l := range cfg.Links {
 		f, ok1 := byID[l.From]
@@ -360,6 +391,13 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		}
 	}
 	return m, nil
+}
+
+func wallOr(on func(string) (string, bool), name, other string) string {
+	if w, ok := on(name); ok {
+		return w
+	}
+	return other
 }
 
 func gpuDetail(g ScreenGPU) string {

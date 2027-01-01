@@ -17,7 +17,7 @@ import (
 func TestHub_Map(t *testing.T) {
 	r := newRig(t)
 	argos := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"pcs":[{"name":"box","gpus":[{"name":"MI50"}]}],"engine":{"models":[{"id":"qwen","state":"ready","nodes":["box"],"cards":["0"],"busy":2}],"stopped":[{"id":"spare"}]},"traffic":{"apps":[{"client":"FAITH","requests":5}]}}`)
+		io.WriteString(w, `{"pcs":[{"name":"box","gpus":[{"name":"MI50"}]}],"engine":{"models":[{"id":"qwen","state":"ready","cards":["box-t400:0"],"nodes":["box-t400"],"busy":2}],"stopped":[{"id":"spare"}]},"traffic":{"apps":[{"client":"overseer / FAITH","requests":5}]}}`)
 	}))
 	titan := httptest.NewServer(fakes.Titan("test-auto-key-0123456789abcdef"))
 	t.Cleanup(func() { argos.Close(); titan.Close() })
