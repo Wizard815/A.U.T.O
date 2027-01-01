@@ -90,13 +90,13 @@ body.isflow #list,body:not(.isflow) svg,body:not(.isflow) #fit{display:none}
 @media (min-width:601px){body.side #list{right:360px}}
 @media (max-width:600px){body.side #list{padding-bottom:60vh}}
 @media (prefers-reduced-motion:reduce){.fill{transition:none}}
-@media (max-width:600px){header{gap:6px;padding:8px}h1{font-size:13px;letter-spacing:.08em}#home{display:none}body.isflow aside{max-height:36vh}}
+@media (max-width:600px){header{gap:6px;padding:8px}h1{font-size:13px;letter-spacing:.08em}body.isflow aside{max-height:36vh}}
 @media (prefers-reduced-motion:reduce){.f-cable{animation:none!important}}
 </style>
 </head>
 <body>
 <header><h1>A.U.T.O MAP</h1><span id="sum" role="status"></span>
-<button id="mode" aria-pressed="false">List</button><button id="fit">Whole map</button><a class="btn" id="home" href="/">Dashboard</a></header>
+<button id="mode" aria-pressed="false">List</button><button id="fit" title="Show the whole map">Fit</button><a class="btn" id="home" href="/?dash=1">Dashboard</a></header>
 <svg id="svg" aria-label="Map of apps and machines"><defs>
 <marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L8,4L0,8z" fill="#6b7178"/></marker>
 <marker id="arl" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L8,4L0,8z" fill="#00ff87"/></marker></defs><g id="world" class="flow"><g id="walls"></g><g id="cables"></g><g id="bees"></g><g id="nodes"></g></g></svg>
@@ -490,7 +490,7 @@ function open(id) {
   side.innerHTML = `<div class="row"><h2>${esc(n.title)}</h2><button id="close" aria-label="Close">✕</button></div>
     <p class="muted">${n.detail ? esc(n.detail) + ' · ' : ''}${esc(stateWord[n.state])}${n.machine ? ' on ' + esc(n.machine) : ''}${n.container ? ' · container ' + esc(n.container) : ''}</p>
     ${asks}${(n.problems || []).map(p => `<p class="err">${esc(p)}</p>`).join('')}
-    ${n.waiting ? `<p>${n.waiting} fix${n.waiting > 1 ? 'es' : ''} waiting for your Yes. <a href="/" style="color:var(--bee)">Answer on the dashboard</a></p>` : ''}
+    ${n.waiting ? `<p>${n.waiting} fix${n.waiting > 1 ? 'es' : ''} waiting for your Yes. <a href="/?dash=1" style="color:var(--bee)">Answer on the dashboard</a></p>` : ''}
     <h3>Connected to</h3>${links.map(l => `<div class="muted">${l.live ? '<b style="color:var(--ok)">●</b>' : '○'} ${esc(l.from === n.id ? '→ ' + name(l.to) : '← ' + name(l.from))} · ${esc(l.label)}${l.count ? ' · ' + l.count + ' this hour' : ''}</div>`).join('') || '<div class="muted">Nothing on the list.</div>'}
     ${embed ? '<p class="muted">This view only looks. Open A.U.T.O to do something.</p>' : `
     <h3>Check on it</h3><div class="row">
