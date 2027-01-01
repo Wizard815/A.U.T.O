@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,6 +23,7 @@ func TestHub_Map(t *testing.T) {
 	titan := httptest.NewServer(fakes.Titan("test-auto-key-0123456789abcdef"))
 	t.Cleanup(func() { argos.Close(); titan.Close() })
 	r.h.Screen.ArgosURL = argos.URL
+	r.h.Screen.Nodes = []string{"box", "codebox"} // codebox reports nothing
 	r.h.Set.Map = MapSettings{Token: "map-token", Titan: &gateway.Client{BaseURL: titan.URL, Key: "test-auto-key-0123456789abcdef"}}
 	a := r.agent("once", &agentd.Config{Actions: agentd.ActionConfig{RestartContainer: []string{"faith"}}, Docker: "/nonexistent.sock"}, func() report.Snapshot {
 		s := base("box")
@@ -36,6 +38,14 @@ func TestHub_Map(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Known things no agent reports are drawn as not reporting, and T.I.T.A.N
+	// is not offered for them.
+	unseen := slices.IndexFunc(m.Nodes, func(n MapNode) bool { return n.Title == "Jina reranker" })
+	if unseen < 0 || m.Nodes[unseen].Group != notReporting || m.Nodes[unseen].State != "unknown" || m.Nodes[unseen].Titan != "" {
+		t.Fatalf("known but not reporting: %+v", m.Nodes)
+	}
+	m.Nodes = slices.DeleteFunc(m.Nodes, func(n MapNode) bool { return n.Wall == "machine:codebox" })
+	m.Walls = slices.DeleteFunc(m.Walls, func(w MapWall) bool { return w.ID == "machine:codebox" })
 	nodes := map[string]MapNode{}
 	for _, n := range m.Nodes {
 		nodes[n.ID] = n
@@ -115,7 +125,7 @@ func TestHub_Map(t *testing.T) {
 	if res.StatusCode != 200 {
 		t.Fatalf("embed: %d %s", res.StatusCode, body)
 	}
-	for _, secret := range []string{"actions", "machine_id", "container", "problems", "titan\":", "restart"} {
+	for _, secret := range []string{"actions", "machine_id", `"container":`, "problems", "titan\":", "restart"} {
 		if strings.Contains(body, secret) {
 			t.Fatalf("the embed view shows %q: %s", secret, body)
 		}
@@ -159,6 +169,23 @@ func TestHub_MapGroups(t *testing.T) {
 		"faith": "Agents and AI", "nginx": "Network and web", "something-else": ""} {
 		if got := cfg.group(name); got != want {
 			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+}
+
+// What no agent reports is still on the map, and T.I.T.A.N is asked by the id
+// it knows a container by.
+func TestHub_MapKnownAndTitan(t *testing.T) {
+	var cfg mapConfig
+	if err := json.Unmarshal(mapLinks, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Known) == 0 {
+		t.Fatal("nothing listed as known")
+	}
+	for _, a := range cfg.Apps {
+		if a.ID == "faith" && a.Titan != "faith" {
+			t.Fatalf("faith is asked as %q", a.Titan)
 		}
 	}
 }

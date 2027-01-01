@@ -200,11 +200,46 @@
     },
     {"title": "Tools and games", "match": ["amp", "teamspeak", "epicgames", "guacamole", "code-server", "cronicle", "appstore"]}
   ],
+  "known": [
+    {
+      "machine": "Home Assistant",
+      "items": [
+        "Home Assistant",
+        "ESPHome",
+        "Piper",
+        "File editor",
+        "Mosquitto"
+      ]
+    },
+    {
+      "machine": "RaidLab",
+      "items": [
+        "Home Assistant VM",
+        "PonderingOrb VM",
+        "GlaDOS VM (off)",
+        "Windows Server VM (off)"
+      ]
+    },
+    {
+      "machine": "codebox",
+      "items": [
+        "Ekko Studio",
+        "Ekko Studio upkeep",
+        "Jina reranker"
+      ]
+    },
+    {
+      "machine": "PonderingOrb",
+      "items": [
+        "RX 9060 XT"
+      ]
+    }
+  ],
   "apps": [
     {"id": "dash", "title": "D.A.S.H", "col": 0, "match": ["dash-gateway", "dash"]},
-    {"id": "homeassistant", "title": "Home Assistant", "col": 0, "match": ["homeassistant", "home-assistant"], "outside": true},
+    {"id": "homeassistant", "titan": "homeassistant", "title": "Home Assistant", "col": 0, "match": ["homeassistant", "home-assistant"], "outside": true},
     {"id": "orb", "title": "Pondering Orb", "col": 0, "match": ["pondering-orb", "orb"]},
-    {"id": "faith", "title": "F.A.I.T.H", "col": 1, "match": ["faith", "f.a.i.t.h"]},
+    {"id": "faith", "titan": "faith", "title": "F.A.I.T.H", "col": 1, "match": ["faith", "f.a.i.t.h"]},
     {"id": "titan", "title": "T.I.T.A.N", "col": 1, "match": ["titan", "t.i.t.a.n"]},
     {"id": "radio", "title": "Radio Tower", "col": 1, "match": ["radio-tower"]},
     {"id": "studio", "title": "Ekko Studio", "col": 1, "match": ["ekko-studio", "hermes-studio", "studio"]},
@@ -220,8 +255,8 @@
     {"id": "coinpile", "title": "Coinpile", "col": 2, "match": ["coinpile"]},
     {"id": "plaid", "title": "Plaid connector", "col": 2, "match": ["plaid-firefly-connector", "plaid-connector"]},
     {"id": "firefly", "title": "Firefly III", "col": 2, "match": ["firefly", "firefly-iii", "fireflyiii"]},
-    {"id": "argos", "title": "Argos", "col": 3, "match": ["argos"]},
-    {"id": "wiki", "title": "Wiki", "col": 3, "match": ["llm-wiki", "wiki-mcp", "obsidian"]},
+    {"id": "argos", "titan": "argos", "title": "Argos", "col": 3, "match": ["argos"]},
+    {"id": "wiki", "titan": "wiki", "title": "Wiki", "col": 3, "match": ["llm-wiki", "wiki-mcp", "obsidian"]},
     {"id": "mx-llama", "title": "mx-llama", "col": 0, "match": ["mx-llamacpp-ssh"], "tier": "engines", "cmd": ["mx-llamacpp-ssh", "remote-llama"]},
     {"id": "mx-llama-cuda", "title": "mx-llama CUDA", "col": 1, "match": ["mx-llamacpp-cuda"], "tier": "engines"},
     {"id": "bonsai", "title": "Bonsai engine", "col": 2, "match": ["mx-llamacpp-bonsai"], "tier": "engines"},

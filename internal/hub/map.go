@@ -60,7 +60,16 @@ type mapConfig struct {
 	} `json:"links"`
 	// Groups sort apps and containers by what they are for. First match wins.
 	Groups []mapGroup `json:"groups"`
+	// Known are things that are really there but that no agent reports: VMs,
+	// host services, machines with no agent. They show as not reporting.
+	Known []struct {
+		Machine string   `json:"machine"`
+		Items   []string `json:"items"`
+	} `json:"known"`
 }
+
+// notReporting is the group the Known things are drawn under.
+const notReporting = "Not reporting: no agent sees these"
 
 type mapGroup struct {
 	Title string   `json:"title"`
@@ -287,11 +296,32 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 					n.Actions = append(n.Actions, report.Action{Name: a.Name, Targets: []string{ct.Name}, Changes: a.Changes})
 				}
 			}
-			if kind == "app" && h.Set.Map.Titan.On() {
-				n.Titan = firstNonEmpty(app.Titan, app.ID)
-			}
+			n.Titan = app.Titan // made into a real service id below
 			add(n)
 			byContainer[mc.ID+"/"+ct.Name] = nid
+		}
+	}
+	for _, k := range cfg.Known {
+		// Only on a machine the screen already has (an agent, or
+		// AUTO_SCREEN_NODES), so another house's list draws nothing.
+		w, ok := machineNode[canon(k.Machine)]
+		if !ok {
+			continue
+		}
+		for _, title := range k.Items {
+			if slices.ContainsFunc(m.Nodes, func(n MapNode) bool {
+				return n.Wall == w && (mapKey(n.Title) == mapKey(title) || mapKey(n.Container) == mapKey(title))
+			}) {
+				continue
+			}
+			n := MapNode{ID: "known:" + mapKey(k.Machine) + "/" + mapKey(title), Title: title, Kind: "known", Wall: w, Tier: "containers", Machine: m.Walls[wallAt[w]].Title, State: "unknown", Group: notReporting, Detail: "not reporting"}
+			// A listed app keeps its own id, so its cables still reach it.
+			for _, a := range cfg.Apps {
+				if _, taken := byID[a.ID]; !taken && mapKey(a.Title) == mapKey(title) {
+					n.ID, n.Kind, n.Tier, n.Titan = a.ID, "app", "apps", a.Titan
+				}
+			}
+			add(n)
 		}
 	}
 	// A.U.T.O is always on its own map, and so are outside apps a shown app talks to.
@@ -457,8 +487,21 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 	for _, g := range cfg.Groups {
 		m.Groups = append(m.Groups, g.Title)
 	}
+	m.Groups = append(m.Groups, notReporting)
+	// T.I.T.A.N lives on Argos's machine and sees its containers: by the id set
+	// here for it, else the one it gives a container it found ("docker-name").
 	for i, n := range m.Nodes {
-		if n.Tier == "apps" || n.Tier == "containers" || n.Tier == "server" {
+		switch {
+		case !h.Set.Map.Titan.On():
+			m.Nodes[i].Titan = ""
+		case n.Titan == "" && n.Container != "" && n.Wall == home:
+			m.Nodes[i].Titan = "docker-" + n.Container
+		case n.Container != "" && n.Wall != home:
+			m.Nodes[i].Titan = ""
+		}
+	}
+	for i, n := range m.Nodes {
+		if n.Group == "" && (n.Tier == "apps" || n.Tier == "containers" || n.Tier == "server") {
 			m.Nodes[i].Group = cfg.group(firstNonEmpty(n.Container, n.Title))
 		}
 	}
