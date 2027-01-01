@@ -115,6 +115,9 @@ func newHub(d *db.DB) *hub.Hub {
 		Dist:     env("AUTO_DIST", "/dist"),
 		Secure:   env("AUTO_SECURE_COOKIE", boolStr(strings.HasPrefix(pub, "https://") && env("AUTO_LAN_URL", "") == "")) == "1",
 		Limits:   rules.Limits{},
+		Map: hub.MapSettings{File: env("AUTO_MAP_FILE", ""), Token: env("AUTO_MAP_TOKEN", ""),
+			Frame: strings.Fields(strings.ReplaceAll(env("AUTO_MAP_FRAME", ""), ",", " ")),
+			Titan: &gateway.Client{BaseURL: env("AUTO_TITAN_URL", ""), Key: env("AUTO_TITAN_KEY", ""), HTTP: &http.Client{Timeout: 20 * time.Second}}},
 	}
 	h := hub.New(d, b, s, log.New(os.Stderr, "auto ", log.LstdFlags))
 	h.Screen.ArgosURL = env("AUTO_SCREEN_ARGOS_URL", strings.TrimSuffix(strings.TrimRight(b.Models.URL, "/"), "/v1"))

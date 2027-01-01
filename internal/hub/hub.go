@@ -24,6 +24,7 @@ import (
 )
 
 type Settings struct {
+	Map        MapSettings
 	Owner      string // the one account, "wizard"
 	ReadToken  string // DASH glance and /metrics
 	MCPToken   string // Hermes Studio's /mcp

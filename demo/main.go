@@ -42,6 +42,15 @@ func main() {
 	h.Gateway = gateway.New(gateway.Options{App: "auto"}, []gateway.Key{
 		gateway.NewKey("titan", "demo-titan-key-0123456789abcdef", gateway.ScopeRead, gateway.ScopeRun, gateway.ScopeApprove)},
 		&hub.GatewayBackend{H: h})
+	// For the map: a pretend Argos overview (who asked a model this hour) and a
+	// pretend T.I.T.A.N that answers "check".
+	now := time.Now().Unix()
+	overview := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"pcs":[{"name":"unraid","gpus":[]}],"traffic":{"apps":[{"client":"FAITH","requests":41,"last_ts":%d},{"client":"titan","requests":7,"last_ts":%d},{"client":"auto","requests":3,"last_ts":%d},{"client":"hermes-studio","requests":12,"last_ts":%d}]}}`, now, now, now, now)
+	}))
+	h.Screen.ArgosURL = overview.URL
+	titan := httptest.NewServer(fakes.Titan("demo-auto-key-0123456789abcdef"))
+	h.Set.Map = hub.MapSettings{Token: "demo-map-token", Titan: &gateway.Client{BaseURL: titan.URL, Key: "demo-auto-key-0123456789abcdef"}}
 	ctx := context.Background()
 	h.Start(ctx)
 	h.Auth.SetPassword(ctx, "wizard", "password-wizard")
@@ -71,12 +80,16 @@ func main() {
 			s.Disks = []report.Disk{{Mount: "/mnt/cache", Device: "/dev/nvme0n1p1", FS: "btrfs", TotalGB: 2000, UsedPct: 93}, {Mount: "/mnt/user", Device: "shfs", FS: "fuse.shfs", TotalGB: 64000, UsedPct: 71}}
 			s.Temps = []report.Temp{{Sensor: "coretemp_package_id_0", C: 61}, {Sensor: "amdgpu_edge", C: 72}}
 			s.SMART = []report.Smart{{Device: "/dev/sdb", Model: "WDC WD140EDGZ", Passed: true, PowerOnH: 31000, TempC: 36}}
-			s.Containers = []report.Container{{Name: "argos", State: "running", Health: "healthy"}, {Name: "faith", State: "running"}}
+			for _, n := range []string{"argos", "faith", "titan", "titan-hands", "radio-tower", "overseer", "allglance", "forgejo", "workshop", "coinpile", "firefly", "plex"} {
+				s.Containers = append(s.Containers, report.Container{Name: n, State: "running"})
+			}
+			s.Containers = append(s.Containers, report.Container{Name: "bmo", State: "exited", ExitCode: 1})
 			return s
 		}},
 		{"once", agentd.Config{Actions: agentd.ActionConfig{RestartService: []string{"hermes-agent"}, VacuumJournal: true}}, func(i int) report.Snapshot {
 			s := snap("hermes-nuc", "ubuntu 24.04", "Intel NUC13ANHi7", "13th Gen Intel Core i7-1360P", 16, 32000, 14)
 			s.Failed = []string{"hermes-agent"}
+			s.Containers = []report.Container{{Name: "ekko-studio", State: "running"}, {Name: "pondering-orb", State: "running"}}
 			s.Temps = []report.Temp{{Sensor: "coretemp_package_id_0", C: 54}}
 			return s
 		}},

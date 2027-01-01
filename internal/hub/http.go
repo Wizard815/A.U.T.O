@@ -53,6 +53,8 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("GET /install.ps1", h.installPs1)
 	mux.HandleFunc("GET /download/{file}", h.download)
 
+	h.mapRoutes(mux)
+
 	// Agents.
 	mux.HandleFunc("POST /api/agent/join", h.agentJoin)
 	mux.HandleFunc("POST /api/agent/report", h.agent(h.agentReport))

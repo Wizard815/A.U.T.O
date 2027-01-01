@@ -1,0 +1,119 @@
+package hub
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/wizard815/auto/internal/agentd"
+	"github.com/wizard815/auto/internal/fakes"
+	"github.com/wizard815/auto/internal/gateway"
+	"github.com/wizard815/auto/internal/report"
+)
+
+func TestHub_Map(t *testing.T) {
+	r := newRig(t)
+	argos := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"traffic":{"apps":[{"client":"FAITH","requests":5}]}}`)
+	}))
+	titan := httptest.NewServer(fakes.Titan("test-auto-key-0123456789abcdef"))
+	t.Cleanup(func() { argos.Close(); titan.Close() })
+	r.h.Screen.ArgosURL = argos.URL
+	r.h.Set.Map = MapSettings{Token: "map-token", Titan: &gateway.Client{BaseURL: titan.URL, Key: "test-auto-key-0123456789abcdef"}}
+	a := r.agent("once", &agentd.Config{Actions: agentd.ActionConfig{RestartContainer: []string{"faith"}}, Docker: "/nonexistent.sock"}, func() report.Snapshot {
+		s := base("box")
+		s.Containers = []report.Container{{Name: "faith", State: "running"}, {Name: "argos", State: "exited"}}
+		return s
+	})
+	if _, err := a.Round(r.ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	m, err := r.h.BuildMap(r.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := map[string]MapNode{}
+	for _, n := range m.Nodes {
+		nodes[n.ID] = n
+	}
+	if nodes["faith"].State != "up" || nodes["argos"].State != "down" || nodes["faith"].Titan != "faith" {
+		t.Fatalf("nodes: %+v", m.Nodes)
+	}
+	restart := false
+	for _, act := range nodes["faith"].Actions {
+		restart = restart || act.Name == agentd.RestartContainer && act.Changes
+	}
+	if !restart {
+		t.Fatalf("faith should offer its listed restart: %+v", nodes["faith"].Actions)
+	}
+	lit := false
+	for _, l := range m.Links {
+		lit = lit || l.From == "faith" && l.To == "argos" && l.Live && l.Count == 5
+		if l.From == "faith" && l.To != "argos" && l.Live {
+			t.Fatalf("a cable nothing was seen on is lit: %+v", l)
+		}
+	}
+	if !lit {
+		t.Fatalf("faith's model cable isn't lit: %+v", m.Links)
+	}
+
+	get := func(path, token string) (*http.Response, string) {
+		req, _ := http.NewRequest("GET", r.srv.URL+path, nil)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res, string(b)
+	}
+	// The full map is the owner's; the embed needs its own token and only looks.
+	for _, c := range []struct{ path, token string }{{"/api/map", ""}, {"/api/map", "map-token"}, {"/api/map/embed", ""}, {"/api/map/embed", "read-token"}} {
+		if res, _ := get(c.path, c.token); res.StatusCode != 401 {
+			t.Fatalf("%s with %q answered %d", c.path, c.token, res.StatusCode)
+		}
+	}
+	res, body := get("/api/map/embed", "map-token")
+	if res.StatusCode != 200 {
+		t.Fatalf("embed: %d %s", res.StatusCode, body)
+	}
+	for _, secret := range []string{"actions", "machine_id", "container", "problems", "titan\":", "restart"} {
+		if strings.Contains(body, secret) {
+			t.Fatalf("the embed view shows %q: %s", secret, body)
+		}
+	}
+	if res, _ := get("/map/embed", ""); res.Header.Get("X-Frame-Options") != "DENY" {
+		t.Fatal("with no frame origins set, the embed must not be framed")
+	}
+	if res, _ := get("/api/map/check", ""); res.StatusCode == 200 {
+		t.Fatal("check is a signed-in POST only")
+	}
+
+	// Ask T.I.T.A.N, signed in.
+	jar := &http.Client{}
+	in, _ := http.NewRequest("POST", r.srv.URL+"/api/login", strings.NewReader(`{"name":"wizard","password":"correct horse battery"}`))
+	in.Header.Set("X-Auto", "1")
+	login, err := jar.Do(in)
+	if err != nil || login.StatusCode != 200 {
+		t.Fatal("login", err)
+	}
+	req, _ := http.NewRequest("POST", r.srv.URL+"/api/map/check", strings.NewReader(`{"service":"faith"}`))
+	req.Header.Set("X-Auto", "1")
+	req.AddCookie(login.Cookies()[0])
+	out, err := jar.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run gateway.Run
+	json.NewDecoder(out.Body).Decode(&run)
+	if run.Status != gateway.Completed || !strings.Contains(run.Output, "faith is up") {
+		t.Fatalf("check: %d %+v", out.StatusCode, run)
+	}
+}

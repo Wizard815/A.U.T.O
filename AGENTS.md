@@ -11,6 +11,7 @@ A.U.T.O (Autonomous Upkeep & Troubleshooting Officer) is Wizard's own multi-mach
 | `internal/probe`, `internal/bench` | the snapshot and benchmark (Linux, Windows, macOS) |
 | `internal/agentd` | agent loop, spool, its own fix list (`actions.go`), plugins (`plugins.go`) |
 | `internal/offline` | the no-network QR code |
+| `internal/hub/map.go`, `map.html`, `maplinks.json` | the map and its look-only embed ([docs/map.md](docs/map.md)) |
 | `internal/hub` | reports, deciding (`decide.go`), jobs, page, Overseer push, Hermes Studio MCP (`mcp.go`), the read-only home screen `/screen` (`screen.go`: machines joined with Argos's overview and Workshop) |
 | `internal/gateway` | the run gateway ([docs/gateway.md](docs/gateway.md)), identical in T.I.T.A.N and Overseer; A.U.T.O's ops are `internal/hub/gateway.go` |
 | `internal/sophos` | Sophos firewall watch: read-only XML API, SNMP, syslog parser and log findings, the fake firewall ([docs/sophos.md](docs/sophos.md)); the hub's listener is `internal/hub/syslog.go` |

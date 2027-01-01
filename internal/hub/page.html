@@ -115,7 +115,7 @@ function showLogin(msg='') {
 function shell() {
   const st = data.stats, wait = data.proposals?.length || 0, probs = data.findings?.length || 0, inc = data.incidents?.length || 0;
   const calm = !data.findings?.some(f => f.severity === 'crit');
-  const tabs = [['home','Overview'],['board','Machines'],['problems','Problems', probs],['fixes','Fixes waiting', wait],['feed','Feed'],['add','Add a machine']];
+  const tabs = [['home','Overview'],['map','Map'],['board','Machines'],['problems','Problems', probs],['fixes','Fixes waiting', wait],['feed','Feed'],['add','Add a machine']];
   $('#app').innerHTML = `<header><div class="eye ${calm?'calm':''}" aria-hidden="true"></div><div class="grow"><h1>A.U.T.O</h1><div class="sub">Autonomous Upkeep &amp; Troubleshooting Officer</div></div>
    <span class="chip" title="Problems settled in 30 days without the chat model">${st.total ? Math.round(st.without_chat_pct)+'% settled without the chat model' : 'No problems decided yet'}</span>
    <span class="chip">${data.overseer ? 'Overseer: on' : 'Overseer: off'}</span>
@@ -128,7 +128,7 @@ function shell() {
     try { const r = await api('/api/model-calls', {method:'PUT', body: JSON.stringify({on: data.model_calls===false})}); data.model_calls = r.on; shell(); say(r.on ? 'Model calls are on.' : 'Model calls are off. Problems the models would look at come to you.'); }
     catch (e) { say(e.message); }
   };
-  document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.v));
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => b.dataset.v === 'map' ? location.assign('/map') : go(b.dataset.v));
   ({home, board, problems, fixes, feed, add})[view]?.();
 }
 

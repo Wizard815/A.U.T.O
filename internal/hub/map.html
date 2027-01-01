@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A.U.T.O map</title>
+<style>
+:root{--bg:#1c1d1f;--panel:#26282c;--line:#3a3d42;--text:#e9ecef;--dim:#9aa1a9;--ok:#00ff87;--warn:#f2b23e;--crit:#ff4b3e;--bee:#ffd166}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:fixed;inset:0 0 auto 0;display:flex;gap:10px;align-items:center;padding:8px 12px;z-index:2;pointer-events:none}
+header>*{pointer-events:auto}
+h1{font-size:15px;letter-spacing:.16em;margin:0}
+.grow{flex:1;pointer-events:none}
+button,a.btn{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:6px 12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button:disabled{opacity:.5;cursor:default}
+button.danger{border-color:#7a2a2a;color:#ffb3ad}
+button:focus-visible,a:focus-visible,.node:focus-visible rect{outline:3px solid var(--bee);outline-offset:2px}
+#sum{color:var(--dim);font-size:13px}
+svg{width:100%;height:100%;touch-action:none;cursor:grab;background-image:radial-gradient(#35373b 1px,transparent 1px);background-size:22px 22px}
+.cable{fill:none;stroke:#5a5f66;stroke-width:1.6;stroke-dasharray:4 7;opacity:.7}
+.cable.live{stroke:var(--ok);stroke-width:2.6;opacity:1;stroke-dasharray:3 8;stroke-linecap:round;filter:drop-shadow(0 0 4px var(--ok));animation:flow .8s linear infinite}
+.cable.dimmed{opacity:.12}
+@keyframes flow{to{stroke-dashoffset:-22}}
+.lbl{fill:var(--dim);font-size:11px;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.node{cursor:pointer}
+.node rect{fill:var(--panel);stroke:var(--line);stroke-width:2;rx:10}
+.node.up rect{stroke:#1f9d62}.node.warn rect{stroke:var(--warn)}.node.down rect{stroke:var(--crit);filter:drop-shadow(0 0 7px var(--crit))}
+.node.outside rect,.node.unknown rect{stroke-dasharray:6 4}
+.node.sel rect{stroke:var(--text);filter:drop-shadow(0 0 8px #fff8)}
+.node text{fill:var(--text);font-size:13px;font-weight:600}
+.node .sub{fill:var(--dim);font-size:11px;font-weight:400}
+.node .ico{fill:#17181a;stroke:var(--line)}
+.node .ini{text-anchor:middle;font-size:12px}
+.badge circle{fill:var(--warn)}.badge text{fill:#17181a;font-size:11px;text-anchor:middle}
+.bee{fill:var(--bee);filter:drop-shadow(0 0 6px var(--bee))}
+.bee.done{fill:var(--ok);filter:drop-shadow(0 0 6px var(--ok))}
+aside{position:fixed;z-index:3;right:10px;top:58px;bottom:10px;width:min(340px,calc(100vw - 20px));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto}
+aside h2{margin:0;font-size:17px;flex:1}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.muted{color:var(--dim);font-size:13px}
+pre{background:#17181a;border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-word;font-size:12px}
+.err{color:#ffb3ad}
+@media (max-width:600px){aside{top:auto;left:10px;max-height:55vh}#sum{display:none}}
+@media (prefers-reduced-motion:reduce){.cable.live{animation:none}}
+</style>
+</head>
+<body>
+<header><h1>A.U.T.O MAP</h1><span id="sum" role="status"></span><span class="grow"></span>
+<button id="fit">Fit</button><button id="reset" title="Put every box back where it started">Reset layout</button><a class="btn" id="home" href="/">Dashboard</a></header>
+<svg id="svg" aria-label="Map of apps and machines"><g id="world"><g id="cables"></g><g id="bees"></g><g id="nodes"></g></g></svg>
+<aside id="side" hidden></aside>
+<script>
+'use strict';
+const embed = location.pathname.endsWith('/embed');
+const token = new URLSearchParams(location.hash.slice(1)).get('token') || '';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const W = 178, H = 62, NS = 'http://www.w3.org/2000/svg';
+let data = null, sel = null, drawn = '', fitted = false, view = {x:0, y:0, k:1};
+const KEY = 'auto-map-pos';
+let moved = {}; try { moved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+if (embed) $('home').remove();
+
+function layout(nodes) {
+  const pos = {}, cols = [[],[],[],[],[],[]], machines = [];
+  for (const n of nodes) (n.kind === 'machine' ? machines : cols[Math.min(5, n.col)]).push(n);
+  const used = cols.filter(c => c.length);
+  const tall = Math.max(1, ...used.map(c => c.length));
+  used.forEach((c, x) => c.forEach((n, y) => pos[n.id] = {x: x*270, y: y*100 + (tall - c.length)*50 + (x % 2)*18}));
+  const width = Math.max(0, used.length - 1)*270, step = Math.max(210, width / Math.max(1, machines.length - 1));
+  machines.forEach((n, i) => pos[n.id] = {x: machines.length === 1 ? width/2 : i*step, y: tall*100 + 90});
+  for (const id in moved) if (pos[id]) pos[id] = moved[id];
+  return pos;
+}
+
+function path(a, b) {
+  // Leave from the side that faces the other box.
+  if (Math.abs(a.x - b.x) < W) {
+    const down = b.y > a.y, x1 = a.x + W/2, y1 = a.y + (down ? H : 0), x2 = b.x + W/2, y2 = b.y + (down ? 0 : H), d = (y2 - y1)/2;
+    return {d: `M${x1},${y1} C${x1 + 60},${y1 + d} ${x2 + 60},${y2 - d} ${x2},${y2}`, mx: (x1 + x2)/2 + 45, my: (y1 + y2)/2, cx: x1 + 55, cy: y1 + (down ? 16 : -8)};
+  }
+  const right = b.x > a.x, x1 = a.x + (right ? W : 0), x2 = b.x + (right ? 0 : W), y1 = a.y + H/2, y2 = b.y + H/2, d = (x2 - x1)/2;
+  return {d: `M${x1},${y1} C${x1 + d},${y1} ${x2 - d},${y2} ${x2},${y2}`, mx: (x1 + x2)/2, my: (y1 + y2)/2 - 5, cx: x1 + (right ? 44 : -44), cy: y1 - 7};
+}
+
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent?.appendChild(e); return e; };
+const stateWord = {up:'up', warn:'needs a look', down:'down', unknown:'not watched'};
+
+function draw(force) {
+  if (!data) return;
+  const sig = JSON.stringify([data.nodes, data.links, data.bees, sel]);
+  if (!force && sig === drawn) return;
+  drawn = sig;
+  const pos = layout(data.nodes);
+  $('cables').replaceChildren(); $('bees').replaceChildren(); $('nodes').replaceChildren();
+  for (const l of data.links) {
+    const a = pos[l.from], b = pos[l.to];
+    if (!a || !b) continue;
+    const p = path(a, b), mine = !sel || l.from === sel || l.to === sel;
+    el('path', {d: p.d, class: 'cable' + (l.live ? ' live' : '') + (mine ? '' : ' dimmed')}, $('cables'));
+    const text = l.count ? `${l.count}/h` : (sel && mine ? l.label : '');
+    if (text && mine) el('text', {x: l.count ? p.cx : p.mx, y: l.count ? p.cy : p.my, class: 'lbl'}, $('cables')).textContent = text;
+  }
+  for (const bee of data.bees) {
+    const a = pos[bee.from], b = pos[bee.to];
+    if (!a || !b) continue;
+    const p = path(a, b), c = el('circle', {r: 6, class: 'bee' + (bee.done ? ' done' : '')}, $('bees'));
+    el('title', {}, c).textContent = bee.what || 'A.U.T.O is looking';
+    // Out to look while it runs; back home once it has its answer.
+    el('animateMotion', {dur: '2.2s', repeatCount: 'indefinite', path: p.d, keyPoints: bee.done ? '1;0' : '0;1', keyTimes: '0;1', calcMode: 'linear'}, c);
+  }
+  for (const n of data.nodes) {
+    const p = pos[n.id];
+    const g = el('g', {class: `node ${n.state} ${n.kind}` + (sel === n.id ? ' sel' : ''), transform: `translate(${p.x},${p.y})`, tabindex: 0, role: 'button', 'data-id': n.id, 'aria-label': `${n.title}, ${stateWord[n.state]}`}, $('nodes'));
+    el('rect', {width: W, height: H, rx: 10}, g);
+    el('rect', {class: 'ico', x: 10, y: 14, width: 34, height: 34, rx: n.kind === 'machine' ? 4 : 17, style: 'fill:#17181a;stroke-width:1'}, g);
+    el('text', {class: 'ini', x: 27, y: 36}, g).textContent = n.title.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase();
+    el('text', {x: 52, y: 28}, g).textContent = n.title.length > 16 ? n.title.slice(0, 15) + '…' : n.title;
+    el('text', {x: 52, y: 46, class: 'sub'}, g).textContent = (n.kind === 'machine' ? 'machine · ' : n.machine ? n.machine + ' · ' : '') + stateWord[n.state];
+    const bad = (n.waiting || 0) + (n.kind === 'machine' ? 0 : (n.problems || []).length);
+    if (bad) { const b = el('g', {class: 'badge', transform: `translate(${W - 4},4)`}, g); el('circle', {r: 10}, b); el('text', {y: 4}, b).textContent = bad; }
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(n.id); } });
+  }
+  if (!fitted && data.nodes.length) { fit(); fitted = true; }
+}
+
+const apply = () => $('world').setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
+function fit() {
+  const ps = Object.values(layout(data.nodes));
+  if (!ps.length) return;
+  const x0 = Math.min(...ps.map(p => p.x)), y0 = Math.min(...ps.map(p => p.y)), x1 = Math.max(...ps.map(p => p.x)) + W, y1 = Math.max(...ps.map(p => p.y)) + H;
+  const top = 62, k = Math.min(1.4, (innerWidth - 40)/(x1 - x0 || 1), (innerHeight - top - 20)/(y1 - y0 || 1));
+  view = {k, x: (innerWidth - (x1 - x0)*k)/2 - x0*k, y: top + (innerHeight - top - (y1 - y0)*k)/2 - y0*k};
+  apply();
+}
+
+// Drag a box to rearrange, drag the background to pan, wheel or pinch to zoom.
+const svg = $('svg'), touches = new Map();
+let drag = null, pinch = 0;
+function zoom(f, cx, cy) { const k = Math.max(.2, Math.min(2.5, view.k*f)); view.x = cx - (cx - view.x)*k/view.k; view.y = cy - (cy - view.y)*k/view.k; view.k = k; apply(); }
+svg.addEventListener('pointerdown', e => {
+  touches.set(e.pointerId, {x: e.clientX, y: e.clientY}); svg.setPointerCapture(e.pointerId);
+  const id = e.target.closest('.node')?.dataset.id;
+  drag = {id, x: e.clientX, y: e.clientY, far: false, from: id ? layout(data.nodes)[id] : {...view}};
+});
+svg.addEventListener('pointermove', e => {
+  if (!touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (touches.size === 2) {
+    const [a, b] = [...touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch) zoom(d/pinch, (a.x + b.x)/2, (a.y + b.y)/2);
+    pinch = d; drag = null; return;
+  }
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.far && Math.hypot(dx, dy) < 6) return;
+  drag.far = true;
+  if (drag.id) { moved[drag.id] = {x: drag.from.x + dx/view.k, y: drag.from.y + dy/view.k}; draw(true); }
+  else { view.x = drag.from.x + dx; view.y = drag.from.y + dy; apply(); }
+});
+const up = e => {
+  touches.delete(e.pointerId); pinch = 0;
+  if (drag && !drag.far && e.type === 'pointerup') open(drag.id);
+  else if (drag?.far && drag.id) try { localStorage.setItem(KEY, JSON.stringify(moved)); } catch {}
+  drag = null;
+};
+svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+svg.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.12 : 1/1.12, e.clientX, e.clientY); }, {passive: false});
+$('fit').onclick = fit;
+$('reset').onclick = () => { moved = {}; try { localStorage.removeItem(KEY); } catch {} draw(true); fit(); };
+
+async function api(path, body) {
+  const headers = {'X-Auto': '1'};
+  if (embed) headers.Authorization = 'Bearer ' + token;
+  const r = await fetch(path, body ? {method: 'POST', headers: {...headers, 'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {headers});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'A.U.T.O answered ' + r.status);
+  return j;
+}
+
+function open(id) {
+  sel = id || null;
+  draw(true);
+  const side = $('side'), n = data.nodes.find(x => x.id === sel);
+  side.hidden = !n;
+  if (!n) return;
+  const name = id => data.nodes.find(x => x.id === id)?.title || id;
+  const links = data.links.filter(l => l.from === n.id || l.to === n.id);
+  const acts = n.actions || [];
+  side.innerHTML = `<div class="row"><h2>${esc(n.title)}</h2><button id="close" aria-label="Close">✕</button></div>
+    <p class="muted">${esc(stateWord[n.state])}${n.machine ? ' on ' + esc(n.machine) : ''}${n.container ? ' · container ' + esc(n.container) : ''}</p>
+    ${(n.problems || []).map(p => `<p class="err">${esc(p)}</p>`).join('')}
+    ${n.waiting ? `<p>${n.waiting} fix${n.waiting > 1 ? 'es' : ''} waiting for your Yes. <a href="/" style="color:var(--bee)">Answer on the dashboard</a></p>` : ''}
+    <h3>Connected to</h3>${links.map(l => `<div class="muted">${l.live ? '<b style="color:var(--ok)">●</b>' : '○'} ${esc(l.from === n.id ? '→ ' + name(l.to) : '← ' + name(l.from))} · ${esc(l.label)}${l.count ? ' · ' + l.count + ' this hour' : ''}</div>`).join('') || '<div class="muted">Nothing on the list.</div>'}
+    ${embed ? '<p class="muted">This view only looks. Open A.U.T.O to do something.</p>' : `
+    <h3>Check on it</h3><div class="row">
+      ${n.titan ? '<button id="titan">Ask T.I.T.A.N to check</button>' : ''}
+      ${acts.map((a, i) => `<button data-a="${i}" class="${a.changes ? 'danger' : ''}">${esc(a.name.replaceAll('_', ' '))}</button>`).join('')}
+    </div>${!n.titan && !acts.length ? '<p class="muted">Nothing is allowed here yet. Add it to the machine\'s agent.yaml.</p>' : ''}<div id="out" role="status"></div>`}`;
+  $('close').onclick = () => open(null);
+  const out = html => { const o = $('out'); if (o && sel === n.id) o.innerHTML = html; };
+  if ($('titan')) $('titan').onclick = async e => {
+    e.target.disabled = true; out('<p class="muted">T.I.T.A.N is looking…</p>');
+    try { const r = await api('/api/map/check', {service: n.titan}); out(`<pre>${esc(r.output || r.error?.message || r.status)}</pre>`); }
+    catch (err) { out(`<p class="err">${esc(err.message)}</p>`); }
+    e.target.disabled = false;
+  };
+  side.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+    const a = acts[+b.dataset.a], target = a.targets?.[0] || '';
+    // The same rule as the dashboard: pressing a fix is the Yes.
+    if (a.changes && !confirm(`Run ${a.name.replaceAll('_', ' ')} ${target} on ${n.machine || n.title} now?`)) return;
+    b.disabled = true;
+    try {
+      const j = await api(`/api/machines/${encodeURIComponent(n.machine_id)}/run`, {action: a.name, target});
+      out('<p class="muted">Sent. Waiting for the machine…</p>'); refresh();
+      for (let i = 0; i < 30; i++) {
+        await new Promise(r => setTimeout(r, 2000));
+        const m = await api('/api/machines/' + encodeURIComponent(n.machine_id));
+        const done = m.jobs.find(x => x.id === j.id && x.done_at);
+        if (done) { out(`<pre>${esc(done.err || done.output || (done.ok ? 'Done.' : 'It failed.'))}</pre>`); break; }
+      }
+    } catch (err) { out(`<p class="err">${esc(err.message)}</p>`); }
+    b.disabled = false;
+  });
+}
+
+async function refresh() {
+  try {
+    data = await api(embed ? '/api/map/embed' : '/api/map');
+    const live = data.links.filter(l => l.live).length, down = data.nodes.filter(n => n.state === 'down').length;
+    $('sum').textContent = `${data.nodes.length} on the map · ${live} cables lit · ${down ? down + ' down' : 'nothing down'} · ${data.bees.filter(b => !b.done).length} bees out`;
+    draw();
+  } catch (err) {
+    $('sum').textContent = embed ? err.message : err.message + ' (sign in on the dashboard first)';
+  }
+}
+refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+addEventListener('resize', () => data && fit());
+</script>
+</body>
+</html>
