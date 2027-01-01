@@ -119,6 +119,8 @@ func newHub(d *db.DB) *hub.Hub {
 			Frame: strings.Fields(strings.ReplaceAll(env("AUTO_MAP_FRAME", ""), ",", " ")),
 			Titan: &gateway.Client{BaseURL: env("AUTO_TITAN_URL", ""), Key: env("AUTO_TITAN_KEY", ""), HTTP: &http.Client{Timeout: 20 * time.Second}}},
 	}
+	s.Map.EngineURL = strings.TrimSuffix(strings.TrimRight(b.Models.URL, "/"), "/v1")
+	s.Map.EngineKey = b.Models.APIKey
 	h := hub.New(d, b, s, log.New(os.Stderr, "auto ", log.LstdFlags))
 	h.Screen.ArgosURL = env("AUTO_SCREEN_ARGOS_URL", strings.TrimSuffix(strings.TrimRight(b.Models.URL, "/"), "/v1"))
 	h.Screen.ArgosKey = b.Models.APIKey

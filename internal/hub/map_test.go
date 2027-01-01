@@ -17,7 +17,7 @@ import (
 func TestHub_Map(t *testing.T) {
 	r := newRig(t)
 	argos := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"pcs":[{"name":"box","gpus":[{"name":"MI50"}]}],"engine":{"models":[{"id":"qwen","state":"ready","cards":["box-t400:0"],"nodes":["box-t400"],"busy":2}],"stopped":[{"id":"spare"}]},"traffic":{"apps":[{"client":"overseer / FAITH","requests":5}]}}`)
+		io.WriteString(w, `{"pcs":[{"name":"box","gpus":[{"id":"0","name":"MI50"}]}],"engine":{"models":[{"id":"qwen","state":"ready","cards":["box-t400:0"],"nodes":["box-t400"],"busy":2}],"stopped":[{"id":"spare"}]},"traffic":{"apps":[{"client":"overseer / FAITH","requests":5},{"client":"opencode","requests":2}],"recent":[{"client":"overseer / FAITH","model":"qwen"}]}}`)
 	}))
 	titan := httptest.NewServer(fakes.Titan("test-auto-key-0123456789abcdef"))
 	t.Cleanup(func() { argos.Close(); titan.Close() })
@@ -76,6 +76,20 @@ func TestHub_Map(t *testing.T) {
 	}
 	if !engine {
 		t.Fatalf("the engine's cable isn't lit: %+v", m.Links)
+	}
+
+	// The flow: who asked, which model they reached, and what it runs on.
+	if f := nodes["faith"]; f.Requests != 5 || len(f.Uses) != 1 || f.Uses[0] != "engine:qwen" || nodes["caller:opencode"].Requests != 2 {
+		t.Fatalf("callers: %+v", m.Nodes)
+	}
+	if e.Busy != 2 || len(e.GPUs) != 1 || e.GPUs[0] != "gpu:box/0" {
+		t.Fatalf("the model's GPU: %+v", e)
+	}
+	cfg, _ := r.h.mapConfig()
+	boxes := []MapNode{{ID: "mx-llama", Tier: "engines"}, {ID: "argos-node-cuda", Tier: "engines"}}
+	eng := func(model, cmd string, on ...string) string { return engineOf(cfg, boxes, "", model, cmd, on) }
+	if eng("a", "remote-llama -m a") != "mx-llama" || eng("g", "remote-llama", "codebox-t400") != "argos-node-cuda" || eng("g", "remote-llama", "elsewhere") != "" || eng("a", "llama-server") != "" {
+		t.Fatal("a model's engine comes from its name, node or command, never a guess")
 	}
 
 	get := func(path, token string) (*http.Response, string) {

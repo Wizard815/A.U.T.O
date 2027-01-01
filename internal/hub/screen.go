@@ -67,6 +67,7 @@ type ScreenSource struct {
 }
 
 type ScreenGPU struct {
+	ID       string   `json:"id,omitempty"`
 	Name     string   `json:"name"`
 	Util     *float64 `json:"util"`
 	MemUsed  *float64 `json:"mem_used_mb"`
@@ -159,6 +160,11 @@ type argosOverview struct {
 			Errors   int     `json:"errors"`
 			LastTS   float64 `json:"last_ts"`
 		} `json:"apps"`
+		Recent []struct {
+			TS     float64 `json:"ts"`
+			Model  string  `json:"model"`
+			Client string  `json:"client"`
+		} `json:"recent"`
 	} `json:"traffic"`
 }
 

@@ -33,6 +33,9 @@ type MapSettings struct {
 	Token string          // AUTO_MAP_TOKEN: the read-only embed view; empty is off
 	Frame []string        // AUTO_MAP_FRAME: origins that may show the embed in a frame
 	Titan *gateway.Client // AUTO_TITAN_URL, AUTO_TITAN_KEY: "ask T.I.T.A.N to check"
+	// The Argos engine (AUTO_ARGOS_URL without /v1): which engine each loaded
+	// model runs in. Only that name is kept from what it answers.
+	EngineURL, EngineKey string
 }
 
 type mapApp struct {
@@ -43,6 +46,9 @@ type mapApp struct {
 	Outside bool     `json:"outside"` // not a container A.U.T.O sees
 	Titan   string   `json:"titan"`   // T.I.T.A.N service id, if not ID
 	Tier    string   `json:"tier"`    // "engines" for a model engine's container
+	Nodes   []string `json:"nodes"`   // Argos node names this engine container serves
+	Models  []string `json:"models"`  // model names only this engine runs
+	Cmd     []string `json:"cmd"`     // what Argos's command for a model says when this engine runs it
 }
 
 type mapConfig struct {
@@ -70,6 +76,13 @@ type MapNode struct {
 	Waiting   int             `json:"waiting,omitempty"`
 	Actions   []report.Action `json:"actions,omitempty"`
 	Titan     string          `json:"titan,omitempty"`
+	// The flow: what asked Argos, and what a loaded model runs on.
+	Requests int      `json:"requests,omitempty"` // model requests in the last hour
+	Last     int64    `json:"last,omitempty"`     // when it last asked
+	Uses     []string `json:"uses,omitempty"`     // the models its newest requests went to
+	Busy     int      `json:"busy,omitempty"`     // requests a model is answering now
+	Engine   string   `json:"engine,omitempty"`   // the engine box a model runs in, when known
+	GPUs     []string `json:"gpus,omitempty"`     // the GPU boxes it sits on
 }
 
 type MapLink struct {
@@ -284,6 +297,7 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 	if i, ok := byID["argos"]; ok {
 		home = m.Nodes[i].Wall
 	}
+	cmds := h.modelCommands(ctx)
 	for _, e := range argos.Engine.Models {
 		w := home
 		if len(argos.PCs) > 0 {
@@ -326,7 +340,14 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		default:
 			d = append(d, "idle")
 		}
-		add(MapNode{ID: "engine:" + e.ID, Title: e.ID, Kind: "engine", Wall: w, Tier: "models", State: st, Detail: strings.Join(d, " · ")})
+		node := MapNode{ID: "engine:" + e.ID, Title: e.ID, Kind: "engine", Wall: w, Tier: "models", State: st, Detail: strings.Join(d, " · "), Busy: e.Busy}
+		node.Engine = engineOf(cfg, m.Nodes, w, e.ID, cmds[e.ID], e.Nodes)
+		for _, c := range e.Cards {
+			if id := gpuOf(screen, canon, m.Walls[wallAt[w]].Title, c); id != "" && !e.OnCPU {
+				node.GPUs = append(node.GPUs, id)
+			}
+		}
+		add(node)
 		if _, ok := byID["argos"]; ok {
 			m.Links = append(m.Links, MapLink{From: "engine:" + e.ID, To: "argos", Label: "model", Live: e.Busy > 0})
 		}
@@ -334,23 +355,52 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 	for _, e := range argos.Engine.Stopped {
 		add(MapNode{ID: "engine:" + e.ID, Title: e.ID, Kind: "engine", Wall: wallOr(onPC, e.ID, home), Tier: "stopped", State: "off", Detail: "not loaded"})
 	}
-	for _, n := range m.Nodes {
-		if n.Wall == "outside" {
-			if _, ok := wallAt["outside"]; !ok {
-				wallAt["outside"] = len(m.Walls)
-				m.Walls = append(m.Walls, MapWall{ID: "outside", Title: "Not seen by an agent", State: "unknown"})
+	// Who asked a model: "key / app" is the app, unless that is only "node".
+	callerName := func(client string) string {
+		parts := strings.Split(client, " / ")
+		if last := parts[len(parts)-1]; last != "node" {
+			return last
+		}
+		return parts[0]
+	}
+	find := func(name string) (int, bool) {
+		for i, n := range m.Nodes {
+			if n.Kind != "engine" && n.Kind != "gpu" && (mapKey(n.ID) == mapKey(name) || mapKey(n.Title) == mapKey(name) || n.Container != "" && mapKey(n.Container) == mapKey(name)) {
+				return i, true
 			}
 		}
+		return 0, false
 	}
 	traffic := map[string]int{}
 	for _, t := range argos.Traffic.Apps {
-		// "key / app": the app's own name, unless it is only "node".
-		parts := strings.Split(t.Client, " / ")
-		name := parts[len(parts)-1]
-		if name == "node" {
-			name = parts[0]
+		name := callerName(t.Client)
+		if name == "" || t.Requests == 0 {
+			continue
 		}
-		traffic[mapKey(name)] += t.Requests
+		i, ok := find(name)
+		if !ok {
+			add(MapNode{ID: "caller:" + mapKey(name), Title: name, Kind: "caller", Wall: "outside", Tier: "apps", State: "unknown"})
+			i = len(m.Nodes) - 1
+		}
+		m.Nodes[i].Requests += t.Requests
+		m.Nodes[i].Last = max(m.Nodes[i].Last, int64(t.LastTS))
+		traffic[m.Nodes[i].ID] = m.Nodes[i].Requests
+	}
+	for _, q := range argos.Traffic.Recent {
+		if i, ok := find(callerName(q.Client)); ok && q.Model != "" {
+			if id := "engine:" + q.Model; !slices.Contains(m.Nodes[i].Uses, id) {
+				m.Nodes[i].Uses = append(m.Nodes[i].Uses, id)
+			}
+		}
+	}
+	for _, n := range m.Nodes {
+		if n.Wall != "outside" {
+			continue
+		}
+		if _, ok := wallAt["outside"]; !ok {
+			wallAt["outside"] = len(m.Walls)
+			m.Walls = append(m.Walls, MapWall{ID: "outside", Title: "Not seen by an agent", State: "unknown"})
+		}
 	}
 	for _, l := range cfg.Links {
 		f, ok1 := byID[l.From]
@@ -359,14 +409,8 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 			continue
 		}
 		out := MapLink{From: l.From, To: l.To, Label: l.Label}
-		if l.To == "argos" {
-			app := m.Nodes[f]
-			for _, name := range []string{app.ID, app.Title, app.Container} {
-				if n := traffic[mapKey(name)]; name != "" && n > 0 {
-					out.Live, out.Count = true, n
-					break
-				}
-			}
+		if n := traffic[m.Nodes[f].ID]; l.To == "argos" && n > 0 {
+			out.Live, out.Count = true, n
 		}
 		m.Links = append(m.Links, out)
 	}
@@ -391,6 +435,79 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		}
 	}
 	return m, nil
+}
+
+// modelCommands asks the Argos engine what it runs for each loaded model.
+func (h *Hub) modelCommands(ctx context.Context) map[string]string {
+	out := map[string]string{}
+	if h.Set.Map.EngineURL == "" {
+		return out
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var r struct {
+		Running []struct {
+			Model string `json:"model"`
+			Cmd   string `json:"cmd"`
+		} `json:"running"`
+	}
+	if getJSON(ctx, strings.TrimRight(h.Set.Map.EngineURL, "/")+"/running", h.Set.Map.EngineKey, &r) == nil {
+		for _, x := range r.Running {
+			out[x.Model] = x.Cmd
+		}
+	}
+	return out
+}
+
+// engineOf is the engine box a model runs in: by the model's name, else the
+// one serving its Argos node, else the one its command names. Only an engine on
+// the model's own machine counts. "" when none of those say. The command itself never leaves here.
+func engineOf(cfg mapConfig, nodes []MapNode, wall, model, cmd string, on []string) string {
+	first := func(match func(mapApp) bool) string {
+		for _, a := range cfg.Apps {
+			if a.Tier == "engines" && match(a) && slices.ContainsFunc(nodes, func(n MapNode) bool { return n.ID == a.ID && n.Tier == "engines" && n.Wall == wall }) {
+				return a.ID
+			}
+		}
+		return ""
+	}
+	in := func(text string, parts []string) bool {
+		return slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(strings.ToLower(text), strings.ToLower(p)) })
+	}
+	if id := first(func(a mapApp) bool { return in(model, a.Models) }); id != "" {
+		return id
+	}
+	if len(on) > 0 {
+		return first(func(a mapApp) bool { return slices.Contains(a.Nodes, on[0]) })
+	}
+	return first(func(a mapApp) bool { return in(cmd, a.Cmd) })
+}
+
+// gpuOf finds a model's card ("0", or "codebox-t400:0" on a node) among the
+// machine's GPUs. A node named after its card picks that card.
+func gpuOf(screen *ScreenData, canon func(string) string, wall, card string) string {
+	node, id, ok := strings.Cut(card, ":")
+	if !ok {
+		node, id = "", card
+	}
+	for _, sn := range screen.Nodes {
+		if canon(sn.Name) != canon(wall) {
+			continue
+		}
+		if i := strings.LastIndex(node, "-"); i >= 0 {
+			for n, g := range sn.GPUs {
+				if strings.Contains(strings.ToLower(g.Name), strings.ToLower(node[i+1:])) {
+					return fmt.Sprintf("gpu:%s/%d", canon(sn.Name), n)
+				}
+			}
+		}
+		for n, g := range sn.GPUs {
+			if g.ID == id {
+				return fmt.Sprintf("gpu:%s/%d", canon(sn.Name), n)
+			}
+		}
+	}
+	return ""
 }
 
 func wallOr(on func(string) (string, bool), name, other string) string {
@@ -442,7 +559,8 @@ func untargeted(as []report.Action) (out []report.Action) {
 // lookOnly drops everything the embed view has no business showing.
 func (m Map) lookOnly() Map {
 	for i, n := range m.Nodes {
-		m.Nodes[i] = MapNode{ID: n.ID, Title: n.Title, Kind: n.Kind, Wall: n.Wall, Tier: n.Tier, Col: n.Col, State: n.State, Detail: n.Detail, Machine: n.Machine}
+		m.Nodes[i] = MapNode{ID: n.ID, Title: n.Title, Kind: n.Kind, Wall: n.Wall, Tier: n.Tier, Col: n.Col, State: n.State, Detail: n.Detail, Machine: n.Machine,
+			Requests: n.Requests, Last: n.Last, Uses: n.Uses, Busy: n.Busy, Engine: n.Engine, GPUs: n.GPUs}
 	}
 	for i, w := range m.Walls {
 		m.Walls[i] = MapWall{ID: w.ID, Title: w.Title, State: w.State}

@@ -54,14 +54,30 @@ aside h2{margin:0;font-size:17px;flex:1}
 pre{background:#17181a;border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-word;font-size:12px}
 .err{color:#ffb3ad}
 @media (max-width:600px){aside{top:auto;left:10px;max-height:55vh}#sum{display:none}}
-@media (prefers-reduced-motion:reduce){.cable.live{animation:none}}
+.flow .sec{fill:var(--dim);font-size:11px;letter-spacing:.16em}
+.f-cable{fill:none;stroke:#565b62;stroke-width:1.4;stroke-dasharray:3 6;opacity:.55}
+.f-cable.live{stroke:var(--ok);opacity:1;stroke-dasharray:8 6;stroke-linecap:round;animation:run .9s linear infinite;filter:drop-shadow(0 0 3px var(--ok))}
+.f-cable.now{animation-duration:.4s}
+.f-cable.job{stroke:var(--bee);opacity:1;stroke-dasharray:4 6;animation:run .9s linear infinite}
+.f-cable.dim,.node.dim,.count.dim{opacity:.12}
+.node:focus:not(:focus-visible){outline:none}
+@keyframes run{to{stroke-dashoffset:-28}}
+.agent rect{fill:#2a2440;stroke:#9b8cff;stroke-width:2.5;rx:22}
+.agent.down rect{stroke:var(--crit)}.agent.warn rect{stroke:var(--warn)}
+.argos rect{fill:#1f2a3a;stroke:#5b8fd9;stroke-width:3}
+.count{fill:var(--ok);font-size:12px;font-weight:700;paint-order:stroke;stroke:var(--bg);stroke-width:5px;text-anchor:middle}
+body.isflow #find,body.isflow #reset{display:none}
+@media (max-width:600px){header{gap:6px;padding:8px}h1{font-size:13px;letter-spacing:.08em}#home{display:none}body.isflow aside{max-height:36vh}}
+@media (prefers-reduced-motion:reduce){.cable.live,.f-cable{animation:none!important}}
 </style>
 </head>
 <body>
 <header><h1>A.U.T.O MAP</h1><span id="sum" role="status"></span><span class="grow"></span>
 <input id="find" type="search" placeholder="Find…" aria-label="Find a box by name">
-<button id="fit">Fit</button><button id="reset" title="Put every box back where it started">Reset layout</button><a class="btn" id="home" href="/">Dashboard</a></header>
-<svg id="svg" aria-label="Map of apps and machines"><g id="world"><g id="walls"></g><g id="cables"></g><g id="bees"></g><g id="nodes"></g></g></svg>
+<button id="mode" aria-pressed="false">Everything</button><button id="fit">Fit</button><button id="reset" title="Put every box back where it started">Reset layout</button><a class="btn" id="home" href="/">Dashboard</a></header>
+<svg id="svg" aria-label="Map of apps and machines"><defs>
+<marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L8,4L0,8z" fill="#6b7178"/></marker>
+<marker id="arl" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L8,4L0,8z" fill="#00ff87"/></marker></defs><g id="world"><g id="walls"></g><g id="cables"></g><g id="bees"></g><g id="nodes"></g></g></svg>
 <aside id="side" hidden></aside>
 <script>
 'use strict';
@@ -123,15 +139,141 @@ const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag)
 const stateWord = {up:'up', warn:'needs a look', down:'down', unknown:'not watched', off:'stopped'};
 const clip = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 
+// The flow view: who asks, then Argos, then each machine's engine, model and
+// GPU. Cables run in their own gutters, so none passes behind a box, and only
+// what was really seen is lit.
+const AGENTS = ['faith', 'titan', 'auto', 'overseer', 'hermes'];
+let mode = 'flow', flowSize = {w: 440, h: 800};
+const ago = t => !t ? '' : (s => s < 90 ? 'just now' : s < 5400 ? Math.round(s/60) + ' min ago' : Math.round(s/3600) + ' h ago')(data.at - t);
+
+function route(points, r = 9) {
+  let d = `M${points[0][0]},${points[0][1]}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [px, py] = points[i-1], [x, y] = points[i], [nx, ny] = points[i+1];
+    const a = Math.min(r, Math.hypot(x - px, y - py)/2), b = Math.min(r, Math.hypot(nx - x, ny - y)/2);
+    d += ` L${x - Math.sign(x - px)*a},${y - Math.sign(y - py)*a} Q${x},${y} ${x + Math.sign(nx - x)*b},${y + Math.sign(ny - y)*b}`;
+  }
+  const end = points[points.length - 1];
+  return d + ` L${end[0]},${end[1]}`;
+}
+
+function drawFlow() {
+  const byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
+  const agents = AGENTS.map(id => byId[id]).filter(Boolean);
+  const callers = data.nodes.filter(n => n.requests && !AGENTS.includes(n.id) && n.id !== 'argos').sort((a, b) => b.requests - a.requests);
+  const models = data.nodes.filter(n => n.tier === 'models');
+  // The path of what is picked: the asker, its models, their engines and GPUs.
+  const picked = byId[sel], on = picked ? new Set([picked.id, 'argos']) : null;
+  if (on) {
+    for (const m of models) if (picked.uses?.includes(m.id) || picked.id === m.id || picked.id === m.engine || m.gpus?.includes(picked.id)) {
+      [m.id, m.engine, ...(m.gpus || [])].forEach(x => on.add(x));
+      for (const c of [...agents, ...callers]) if (c.uses?.includes(m.id) && picked.tier !== 'apps') on.add(c.id);
+    }
+  }
+  const dim = (...ids) => on && !ids.every(i => on.has(i)) ? ' dim' : '';
+  const cables = $('cables'), nodes = $('nodes'), walls = $('walls'), bees = $('bees');
+
+  const box = (n, x, y, w, h, cls, title, sub, key = n?.id) => {
+    const g = el('g', {class: `node ${cls}` + (sel && sel === n?.id ? ' sel' : '') + (on && !on.has(key) ? ' dim' : ''), transform: `translate(${x},${y})`}, nodes);
+    if (n) { g.dataset.id = n.id; g.setAttribute('tabindex', 0); g.setAttribute('role', 'button'); g.setAttribute('aria-label', `${title}, ${sub || ''}`); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(n.id); } }); }
+    el('title', {}, g).textContent = title;
+    el('rect', {width: w, height: h, rx: cls.startsWith('agent') ? 22 : 10}, g);
+    const fit = Math.floor((w - 20)/7);
+    el('text', {x: 12, y: sub ? h/2 - 5 : h/2 + 4}, g).textContent = clip(title, fit);
+    if (sub) el('text', {x: 12, y: h/2 + 13, class: 'sub'}, g).textContent = clip(sub, Math.floor((w - 20)/5.8));
+    return g;
+  };
+  const wire = (pts, live, extra, count, at) => {
+    const d = route(pts), p = el('path', {d, class: 'f-cable' + (live ? ' live' : '') + extra, 'marker-end': `url(#${live ? 'arl' : 'arw'})`}, cables);
+    if (live && count) p.style.strokeWidth = Math.min(6, 2 + Math.log10(count)*1.6);
+    return d;
+  };
+  const section = (text, y) => el('text', {x: 0, y, class: 'sec'}, walls).textContent = text;
+
+  // Askers stand either side of one trunk that drops into Argos.
+  let y = 14;
+  const rows = [], asker = (list, h, cls) => {
+    list.forEach((n, i) => {
+      const left = i % 2 === 0, x = left ? 0 : 252, ry = y + Math.floor(i/2)*(h + 14);
+      const doing = n.id === 'auto' && data.bees.some(b => !b.done) ? 'looking: ' + (data.bees.find(b => !b.done).what || 'a job') :
+        n.requests ? `asked ${ago(n.last)}` : n.state === 'unknown' ? 'not watched' : 'quiet this hour';
+      box(n, x, ry, 188, h, `${cls} ${n.state}`, n.title, doing);
+      rows.push({n, x: left ? 188 : 252, y: ry + h/2, left});
+    });
+    y += Math.ceil(list.length/2)*(h + 14);
+  };
+  section('AGENTS', y); y += 12;
+  asker(agents, 58, 'agent');
+  if (callers.length) { y += 8; section('ALSO ASKING', y); y += 12; asker(callers, 46, 'app'); }
+  const argosY = y + 34, argos = byId.argos;
+  // Quiet cables first, so a live one is drawn over them on the shared trunk.
+  rows.sort((a, b) => (a.n.requests || 0) - (b.n.requests || 0));
+  for (const r of rows) {
+    wire([[r.x, r.y], [220, r.y], [220, argosY]], r.n.requests > 0, dim(r.n.id), r.n.requests);
+    if (r.n.requests) el('text', {x: r.left ? r.x + 17 : r.x - 17, y: r.y - 7, class: 'count' + dim(r.n.id)}, bees).textContent = r.n.requests + '/h';
+  }
+  box(argos, 60, argosY, 320, 56, 'argos ' + (argos?.state || 'unknown'), 'Argos', 'model server · routes every request', 'argos');
+  y = argosY + 56 + 28;
+
+  const home = argos?.wall, rank = w => w.id === home ? 0 : 1;
+  const used = m => m.busy > 0 || [...agents, ...callers].some(c => c.uses?.includes(m.id));
+  for (const w of [...data.walls].filter(w => w.id !== 'outside').sort((a, b) => rank(a) - rank(b))) {
+    const mine = data.nodes.filter(n => n.wall === w.id);
+    const ms = mine.filter(n => n.tier === 'models'), engines = mine.filter(n => n.tier === 'engines'), gpus = mine.filter(n => n.tier === 'gpus');
+    if (!ms.length && !engines.length && !gpus.length) continue;
+    const top = y, g = el('g', {class: `wall ${w.state}`}, walls), frame = el('rect', {x: 0, y: top, width: 440, height: 10, rx: 16}, g);
+    el('text', {class: 'name', x: 34, y: top + 30}, g).textContent = w.title;
+    const report = data.links.find(l => l.from === w.id);
+    el('text', {class: 'tier', x: 426, y: top + 28, 'text-anchor': 'end'}, g).textContent = report?.live ? '● REPORTING TO A.U.T.O' : 'NOT REPORTING';
+    y += 44;
+    if (ms.length) {
+      el('text', {class: 'tier', x: 34, y: y + 4}, g).textContent = 'ENGINE'; el('text', {class: 'tier', x: 166, y: y + 4}, g).textContent = 'MODEL'; el('text', {class: 'tier', x: 344, y: y + 4}, g).textContent = 'RUNS ON';
+      y += 12;
+    }
+    for (const m of ms) {
+      const e = byId[m.engine], gs = (m.gpus || []).map(i => byId[i]).filter(Boolean), live = used(m), mid = y + 29, fast = m.busy > 0 ? ' now' : '';
+      wire([[60, argosY + 28], [16, argosY + 28], [16, mid], [32, mid]], live, fast + dim(m.id));
+      box(e, 34, y, 114, 58, 'engine ' + (e?.state || 'unknown'), e ? e.title : 'engine', e ? '' : 'not named', m.engine);
+      wire([[148, mid], [164, mid]], live, fast + dim(m.id));
+      box(m, 166, y, 160, 58, 'engine ' + m.state, m.title.replace(/^codebox-/, ''), m.busy ? `answering ${m.busy}` : live ? 'used this hour' : 'loaded, idle');
+      wire([[326, mid], [342, mid]], live, fast + dim(m.id));
+      box(gs[0], 344, y, 86, 58, 'gpu up', gs.length ? gs.map(x => x.title).join(' + ') : 'CPU', gs[0]?.detail.split(' · ')[1] || '', gs[0]?.id || m.id);
+      y += 68;
+    }
+    const idle = (label, list, cls) => {
+      if (!list.length) return;
+      el('text', {class: 'tier', x: 34, y: y + 10}, g).textContent = label; y += 18;
+      list.forEach((n, i) => box(n, 34 + (i % 3)*134, y + Math.floor(i/3)*36, 126, 30, `${cls} ${n.state}`, n.title, ''));
+      y += Math.ceil(list.length/3)*36;
+    };
+    idle('OTHER ENGINES HERE', engines.filter(e => !ms.some(m => m.engine === e.id)), 'engine');
+    idle('GPUS WITH NOTHING LOADED', gpus.filter(x => !ms.some(m => m.gpus?.includes(x.id))), 'gpu');
+    frame.setAttribute('height', y - top + 6);
+    y += 24;
+  }
+  // A job A.U.T.O sent out: a bee from its box down the trunk to the machine.
+  const from = rows.find(r => r.n.id === 'auto');
+  for (const bee of data.bees.filter(b => !b.done)) {
+    if (!from) break;
+    const d = route([[from.x, from.y + 10], [226, from.y + 10], [226, argosY - 12], [50, argosY - 12], [50, argosY + 70]]);
+    el('path', {d, class: 'f-cable job'}, cables);
+    const c = el('circle', {r: 7, class: 'bee'}, bees); el('title', {}, c).textContent = bee.what || 'job';
+    el('animateMotion', {dur: '2.4s', repeatCount: 'indefinite', path: d}, c);
+  }
+  flowSize = {w: 440, h: y};
+}
+
 function draw(force) {
   if (!data) return;
   const q = $('find').value.trim().toLowerCase();
-  const sig = JSON.stringify([data.walls, data.nodes, data.links, data.bees, sel, q]);
+  const sig = JSON.stringify([mode, data.walls, data.nodes, data.links, data.bees, sel, q]);
   if (!force && sig === drawn) return;
   drawn = sig;
   if (q) for (const n of data.nodes) if (n.tier === 'stopped' && n.title.toLowerCase().includes(q)) opened.add(n.wall);
-  const {pos, walls} = layout();
   for (const id of ['walls', 'cables', 'bees', 'nodes']) $(id).replaceChildren();
+  $('world').classList.toggle('flow', mode === 'flow');
+  if (mode === 'flow') { drawFlow(); if (!fitted) { fit(); fitted = true; } return; }
+  const {pos, walls} = layout();
   for (const w of walls) {
     const g = el('g', {class: `wall ${w.state}`}, $('walls'));
     el('rect', {x: w.x, y: w.y, width: w.w, height: w.h, rx: 16}, g);
@@ -189,6 +331,12 @@ function draw(force) {
 
 const apply = () => $('world').setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
 function fit() {
+  if (mode === 'flow') {
+    // Fill a phone's width and scroll down; on a wide screen show it all.
+    const top = 60, wide = innerWidth > innerHeight, k = wide ? Math.min(1.3, (innerHeight - top - 16)/flowSize.h) : Math.min(1.5, (innerWidth - 20)/flowSize.w);
+    view = {k, x: (innerWidth - flowSize.w*k)/2, y: top};
+    return apply();
+  }
   const ps = layout().walls;
   if (!ps.length) return;
   const x0 = Math.min(...ps.map(p => p.x)), y0 = Math.min(...ps.map(p => p.y)), x1 = Math.max(...ps.map(p => p.x + p.w)), y1 = Math.max(...ps.map(p => p.y + p.h));
@@ -225,13 +373,21 @@ svg.addEventListener('pointermove', e => {
 });
 const up = e => {
   touches.delete(e.pointerId); pinch = 0;
-  if (drag && !drag.far && e.type === 'pointerup') open(drag.id);
+  if (drag && !drag.far && e.type === 'pointerup') open(drag.id || null);
   else if (drag?.far && drag.wall) try { localStorage.setItem(KEY, JSON.stringify(moved)); } catch {}
   drag = null;
 };
 svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
-svg.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.12 : 1/1.12, e.clientX, e.clientY); }, {passive: false});
+svg.addEventListener('wheel', e => { e.preventDefault(); if (mode === 'flow' && !e.ctrlKey) { view.y -= e.deltaY; return apply(); } zoom(e.deltaY < 0 ? 1.12 : 1/1.12, e.clientX, e.clientY); }, {passive: false});
 $('fit').onclick = fit;
+document.body.classList.add('isflow');
+$('mode').onclick = () => {
+  mode = mode === 'flow' ? 'all' : 'flow';
+  $('mode').textContent = mode === 'flow' ? 'Everything' : 'Flow';
+  $('mode').setAttribute('aria-pressed', mode === 'all');
+  document.body.classList.toggle('isflow', mode === 'flow');
+  sel = null; $('side').hidden = true; draw(true); fit();
+};
 $('find').oninput = () => draw(true);
 $('reset').onclick = () => { moved = {}; try { localStorage.removeItem(KEY); } catch {} draw(true); fit(); };
 
@@ -254,9 +410,10 @@ function open(id) {
   const name = id => (data.nodes.find(x => x.id === id) || data.walls.find(x => x.id === id))?.title || id;
   const links = data.links.filter(l => l.from === n.id || l.to === n.id);
   const acts = n.actions || [];
+  const asks = n.requests ? `<p>${n.requests} model request${n.requests > 1 ? 's' : ''} this hour, last ${ago(n.last)}.${n.uses?.length ? ' Newest went to ' + n.uses.map(name).map(esc).join(', ') + '.' : ''}</p>` : '';
   side.innerHTML = `<div class="row"><h2>${esc(n.title)}</h2><button id="close" aria-label="Close">✕</button></div>
     <p class="muted">${n.detail ? esc(n.detail) + ' · ' : ''}${esc(stateWord[n.state])}${n.machine ? ' on ' + esc(n.machine) : ''}${n.container ? ' · container ' + esc(n.container) : ''}</p>
-    ${(n.problems || []).map(p => `<p class="err">${esc(p)}</p>`).join('')}
+    ${asks}${(n.problems || []).map(p => `<p class="err">${esc(p)}</p>`).join('')}
     ${n.waiting ? `<p>${n.waiting} fix${n.waiting > 1 ? 'es' : ''} waiting for your Yes. <a href="/" style="color:var(--bee)">Answer on the dashboard</a></p>` : ''}
     <h3>Connected to</h3>${links.map(l => `<div class="muted">${l.live ? '<b style="color:var(--ok)">●</b>' : '○'} ${esc(l.from === n.id ? '→ ' + name(l.to) : '← ' + name(l.from))} · ${esc(l.label)}${l.count ? ' · ' + l.count + ' this hour' : ''}</div>`).join('') || '<div class="muted">Nothing on the list.</div>'}
     ${embed ? '<p class="muted">This view only looks. Open A.U.T.O to do something.</p>' : `
@@ -294,6 +451,7 @@ function open(id) {
 async function refresh() {
   try {
     data = await api(embed ? '/api/map/embed' : '/api/map');
+    data.walls ||= [];
     const live = data.links.filter(l => l.live).length, down = data.nodes.filter(n => n.state === 'down').length;
     const count = k => data.nodes.filter(k).length;
     $('sum').textContent = `${data.walls.filter(w => w.id !== 'outside').length} machines · ${count(n => n.container)} containers · ${count(n => n.tier === 'engines')} engines · ${count(n => n.tier === 'models')} models loaded · ${live} cables lit · ${down ? down + ' down' : 'nothing down'} · ${data.bees.filter(b => !b.done).length} bees out`;

@@ -2,6 +2,7 @@
 
 `/map` on the hub draws every app and machine as a box, with the connections between them.
 
+- **Flow** (what opens first) reads top to bottom: agents and other callers, Argos, then each machine's engine, model and GPU. Cables light only for requests Argos counted; tap an agent to light its own path. The engine comes from what Argos runs for the model; where it doesn't say, the box reads "not named". **Everything** is the full view below.
 - **Walls** are machines (the home screen's list, `/screen`). Inside each, from the top: apps, Argos, model engines, models loaded, GPUs, other containers, models not loaded. Containers come from the agent reports, engines and GPUs from Argos. Apps nobody's agent sees stand in their own wall.
 - **Colour:** green up, orange needs a look, red down, dashed not watched or not loaded. **Find** lights up boxes by name.
 - **Cables** are the known connections (`internal/hub/maplinks.json`). A cable is lit only when something was seen on it: a model request Argos counted in the last hour, an engine answering right now, or an agent reporting in. The rest stay grey.
