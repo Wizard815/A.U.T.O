@@ -38,6 +38,11 @@ func TestHub_Map(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// T.I.T.A.N watches a few things on codebox under its own ids.
+	um := slices.IndexFunc(m.Nodes, func(n MapNode) bool { return n.Wall == "machine:codebox" && n.Title == "Upstream Manager" })
+	if um < 0 || m.Nodes[um].Titan != "kuma-46" {
+		t.Fatalf("no check for Upstream Manager on codebox: %+v", m.Nodes)
+	}
 	// Known things no agent reports are drawn as not reporting, and T.I.T.A.N
 	// is not offered for them.
 	unseen := slices.IndexFunc(m.Nodes, func(n MapNode) bool { return n.Title == "Jina reranker" })

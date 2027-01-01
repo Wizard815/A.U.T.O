@@ -200,6 +200,16 @@
     },
     {"title": "Tools and games", "match": ["amp", "teamspeak", "epicgames", "guacamole", "code-server", "cronicle", "appstore"]}
   ],
+  "titan_on": {
+    "codebox": {
+      "llama-rocm": "codebox-mi50",
+      "llama-cuda": "codebox-t400",
+      "fan-monitor": "codebox-fans",
+      "titan-admin": "codebox-admin",
+      "Ekko Studio": "kuma-70",
+      "Upstream Manager": "kuma-46"
+    }
+  },
   "known": [
     {
       "machine": "Home Assistant",
@@ -225,7 +235,8 @@
       "items": [
         "Ekko Studio",
         "Ekko Studio upkeep",
-        "Jina reranker"
+        "Jina reranker",
+        "Upstream Manager"
       ]
     },
     {

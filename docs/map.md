@@ -4,6 +4,7 @@
 
 - **Map** (what opens first) is one large canvas: agents and other callers on top, Argos under them, then a column per machine. Each column starts with engine, model and GPU rows, then idle engines and GPUs, then containers grouped by purpose (`groups` in `maplinks.json`). Boxes keep the same places. It starts zoomed to fit; pan, pinch or wheel to zoom, tap a machine's name to zoom to it, use the overview in the corner to jump, and **Whole map** to go back. Cables light only for requests Argos counted. The engine comes from what Argos runs for the model; where it doesn't say, the box reads "not named".
 - **List** is the same boxes as cards, one per machine, closed to a summary until tapped.
+- T.I.T.A.N is asked by the id it knows a box by: `docker-<container>` on Argos's machine, and the ids under `titan_on` in `maplinks.json` elsewhere. Anything else has no check button.
 - A machine named in `AUTO_SCREEN_NODES` keeps its column even when nothing reports it.
 - **Colour:** green up, orange needs a look, red down, dashed not watched or not loaded. **Find** and the **Active / Problems** filter narrow the cards and open those that match.
 - **Cables** (Map only) are the known connections (`internal/hub/maplinks.json`). A cable is lit only when something was seen on it: a model request Argos counted in the last hour, an engine answering right now, or an agent reporting in. The rest stay grey.

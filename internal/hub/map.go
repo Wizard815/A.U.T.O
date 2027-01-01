@@ -60,12 +60,21 @@ type mapConfig struct {
 	} `json:"links"`
 	// Groups sort apps and containers by what they are for. First match wins.
 	Groups []mapGroup `json:"groups"`
+	// TitanOn gives T.I.T.A.N's service ids for what it watches on other
+	// machines, by machine and then container or title.
+	TitanOn map[string]map[string]string `json:"titan_on"`
 	// Known are things that are really there but that no agent reports: VMs,
 	// host services, machines with no agent. They show as not reporting.
 	Known []struct {
 		Machine string   `json:"machine"`
 		Items   []string `json:"items"`
 	} `json:"known"`
+}
+
+// elsewhere is the id TitanOn has for this box, "" for none.
+func elsewhere(cfg mapConfig, machine string, n MapNode) string {
+	ids := cfg.TitanOn[strings.ToLower(machine)]
+	return firstNonEmpty(ids[n.Container], ids[n.Title])
 }
 
 // notReporting is the group the Known things are drawn under.
@@ -494,6 +503,8 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		switch {
 		case !h.Set.Map.Titan.On():
 			m.Nodes[i].Titan = ""
+		case elsewhere(cfg, m.Walls[wallAt[n.Wall]].Title, n) != "":
+			m.Nodes[i].Titan = elsewhere(cfg, m.Walls[wallAt[n.Wall]].Title, n)
 		case n.Titan == "" && n.Container != "" && n.Wall == home:
 			m.Nodes[i].Titan = "docker-" + n.Container
 		case n.Container != "" && n.Wall != home:
