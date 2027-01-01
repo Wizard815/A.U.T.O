@@ -45,7 +45,11 @@ pre{background:#17181a;border:1px solid var(--line);border-radius:8px;padding:8p
 .agent rect{fill:#2a2440;stroke:#9b8cff;stroke-width:2.5;rx:22}
 .agent.down rect{stroke:var(--crit)}.agent.warn rect{stroke:var(--warn)}
 .argos rect{fill:#1f2a3a;stroke:#5b8fd9;stroke-width:3}
-.count{fill:var(--ok);font-size:12px;font-weight:700;paint-order:stroke;stroke:var(--bg);stroke-width:5px;text-anchor:middle}
+.count{fill:var(--ok);font-size:12px;font-weight:700;paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.call{fill:var(--text);font-size:11px;text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.f-cable.direct{stroke:#c9cdd3;stroke-width:1.8;stroke-dasharray:none;opacity:.85}
+.call.dim{opacity:.12}
+.f-cable.direct.dim{opacity:.12}
 .wall>rect{fill:#222427;stroke:#5a5f66;stroke-width:3;rx:16}
 .wall.up>rect{stroke:#2c6e4c}.wall.warn>rect{stroke:#8a6a2a}.wall.down>rect{stroke:var(--crit)}
 .wall .name{fill:var(--text);font-size:19px;font-weight:700;letter-spacing:.06em}
@@ -100,7 +104,7 @@ body.isflow #list,body:not(.isflow) svg,body:not(.isflow) #fit{display:none}
 <header><h1>A.U.T.O MAP</h1><span id="sum" role="status"></span>
 <button id="mode" aria-pressed="false">List</button><button id="fit" title="Show the whole map">Fit</button><a class="btn" id="home" href="/?dash=1">Dashboard</a></header>
 <svg id="svg" aria-label="Map of apps and machines"><defs>
-<marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L8,4L0,8z" fill="#6b7178"/></marker>
+<marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0L8,4L0,8z" fill="#6b7178"/></marker>
 <marker id="arl" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L8,4L0,8z" fill="#00ff87"/></marker></defs><g id="world" class="flow"><g id="walls"></g><g id="cables"></g><g id="bees"></g><g id="nodes"></g></g></svg>
 <main id="list"><div id="tools"><input id="find" type="search" placeholder="Find…" aria-label="Find a box by name">
 <select id="filter" aria-label="Which boxes to show"><option value="all">All</option><option value="active">Active</option><option value="problems">Problems</option></select></div>
@@ -122,7 +126,12 @@ const stateWord = {up:'up', warn:'needs a look', down:'down', unknown:'not watch
 // The flow view: who asks, then Argos, then each machine's engine, model and
 // GPU. Cables run in their own gutters, so none passes behind a box, and only
 // what was really seen is lit.
-const AGENTS = ['faith', 'titan', 'auto', 'overseer', 'hermes'];
+// F.A.I.T.H and T.I.T.A.N at opposite ends.
+const AGENTS = ['homeassistant', 'faith', 'radio', 'overseer', 'hermes', 'auto', 'titan'];
+const ONLY_TOP = AGENTS.filter(id => id !== 'homeassistant'); // Home Assistant also stays on its machine
+const PITCH = 290; // one asker and what it calls
+// Not a direct call: model traffic goes through Argos, reports into A.U.T.O.
+const INDIRECT = ['engine', 'model', 'models', 'reports'];
 let mode = 'flow', size = {w: 440, h: 800};
 const ago = t => !t ? '' : (s => s < 90 ? 'just now' : s < 5400 ? Math.round(s/60) + ' min ago' : Math.round(s/3600) + ' h ago')(data.at - t);
 
@@ -187,12 +196,12 @@ function drawMap() {
     n.requests ? `asked ${ago(n.last)}` : n.uses?.length ? 'asked in the last day' : n.set_for?.length ? 'set up to use a model' : n.state === 'unknown' ? 'not watched' : n.state === 'up' ? 'quiet this hour' : stateWord[n.state];
 
   const argos = byId.argos, home = argos?.wall, rank = w => w.id === home ? 0 : w.id === 'outside' ? 2 : 1;
-  const columns = [...data.walls].filter(w => data.nodes.some(n => n.wall === w.id && !AGENTS.includes(n.id) && n.id !== 'argos') || w.id !== 'outside')
+  const columns = [...data.walls].filter(w => data.nodes.some(n => n.wall === w.id && !ONLY_TOP.includes(n.id) && n.id !== 'argos') || w.id !== 'outside')
     .sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
   // A machine is a region. Its models come first, then one panel per kind of
   // thing, side by side, so no single list gets long.
   const plan = columns.map(w => {
-    const mine = data.nodes.filter(n => n.wall === w.id && n.id !== 'argos' && !AGENTS.includes(n.id));
+    const mine = data.nodes.filter(n => n.wall === w.id && n.id !== 'argos' && !ONLY_TOP.includes(n.id));
     const rest = mine.filter(n => n.tier === 'apps' || n.tier === 'containers' || n.tier === 'server');
     const panels = [...(data.groups || []), ''].map(g => [g || 'Other', rest.filter(n => (n.group || '') === g)]).filter(p => p[1].length);
     const flow = mine.some(n => n.tier === 'models' || n.tier === 'engines' || n.tier === 'gpus' || n.tier === 'stopped');
@@ -200,26 +209,60 @@ function drawMap() {
     return {w, mine, panels, across, flow, width: Math.max(flow ? FLOW : 0, across*(PANEL + 16) + 12)};
   });
   const all = plan.reduce((s, p) => s + p.width + GUT, -GUT);
-  const width = Math.max(all, (agents.length + callers.length)*204);
+  const width = Math.max(all, (agents.length + callers.length)*PITCH);
   const mid = width/2;
 
-  // Askers in one row, each dropping onto the bus into Argos.
-  const askers = [...agents, ...callers], rowW = askers.length*204 - 14, x0 = mid - rowW/2;
-  el('text', {x: x0, y: 12, class: 'sec'}, walls).textContent = 'AGENTS';
-  if (callers.length) el('text', {x: x0 + agents.length*204, y: 12, class: 'sec'}, walls).textContent = 'ALSO ASKING';
-  const busY = 120, argosY = 160, rows = [];
-  askers.forEach((n, i) => {
-    const x = x0 + i*204, cls = i < agents.length ? 'agent' : 'app';
-    box(n, x, 22, 190, 58, `${cls} ${n.state}`, n.title, doing(n));
-    rows.push({n, x: x + 95});
+  // Askers in one row. Under each hang the apps it calls, or that call it,
+  // directly; calls between two askers arch over the row. Only requests for a
+  // model go down into Argos.
+  const askers = [...agents, ...callers.filter(c => !AGENTS.includes(c.id))], rowW = askers.length*PITCH - (PITCH - 266), x0 = mid - rowW/2;
+  const slot = Object.fromEntries(askers.map((n, i) => [n.id, i]));
+  const direct = data.links.filter(l => !INDIRECT.includes(l.label) && byId[l.from] && byId[l.to] && l.from !== 'argos' && l.to !== 'argos');
+  // One arch for each pair, whichever way they call.
+  const pairs = new Map();
+  for (const l of direct.filter(l => l.from in slot && l.to in slot)) {
+    const key = [l.from, l.to].sort().join(' '), p = pairs.get(key) || {from: l.from, to: l.to, labels: [], both: false};
+    p.both ||= p.from !== l.from;
+    for (const w of l.label.split(', ')) if (!p.labels.includes(w)) p.labels.push(w);
+    pairs.set(key, p);
+  }
+  const arches = [...pairs.values()].sort((a, b) => Math.abs(slot[a.from] - slot[a.to]) - Math.abs(slot[b.from] - slot[b.to]) || Math.min(slot[a.from], slot[a.to]) - Math.min(slot[b.from], slot[b.to]));
+  el('text', {x: x0, y: 4, class: 'sec'}, walls).textContent = 'WHO CALLS WHOM, DIRECTLY';
+  const rowY = 40 + arches.length*30, used0 = {};
+  const foot = id => x0 + slot[id]*PITCH + 24 + (used0[id] = (used0[id] ?? -1) + 1)*22;
+  arches.forEach((l, i) => {
+    const level = rowY - 22 - i*30, a = foot(l.from), b = foot(l.to);
+    el('path', {d: route([[a, rowY], [a, level], [b, level], [b, rowY]]), class: 'f-cable direct' + dim(l.from, l.to), 'marker-end': 'url(#arw)', ...(l.both ? {'marker-start': 'url(#arw)'} : {})}, cables);
+    el('text', {x: (a + b)/2, y: level - 5, class: 'call' + dim(l.from, l.to)}, bees).textContent = `${byId[l.from].title} ${l.both ? '↔' : '→'} ${byId[l.to].title}: ${l.labels.join(', ')}`;
   });
+  el('text', {x: x0 + agents.length*PITCH, y: rowY - 8, class: 'sec'}, walls).textContent = callers.length ? 'ALSO ASKING' : '';
+  const rows = [];
+  let deepest = rowY + 58;
+  askers.forEach((n, i) => {
+    const x = x0 + i*PITCH, cls = i < agents.length && n.id !== 'homeassistant' ? 'agent' : 'app';
+    box(n, x, rowY, 200, 58, `${cls} ${n.state}`, n.title, doing(n));
+    rows.push({n, x: x + 18});
+    let y = rowY + 70;
+    for (const l of direct) {
+      const out = l.from === n.id, other = out ? l.to : l.from;
+      if ((l.from !== n.id && l.to !== n.id) || other in slot) continue;
+      const at = y + 22, pts = [[x + 44, rowY + 58], [x + 44, at], [x + 64, at]];
+      el('path', {d: route(out ? pts : [...pts].reverse()), class: 'f-cable direct' + dim(l.from, l.to), 'marker-end': 'url(#arw)'}, cables);
+      box(byId[other], x + 66, y, 200, 44, `app ${byId[other].state}`, byId[other].title, out ? `for ${l.label}` : `calls it: ${l.label}`);
+      y += 52;
+    }
+    deepest = Math.max(deepest, y);
+  });
+  const busY = deepest + 44, argosY = busY + 40;
   rows.sort((a, b) => (a.n.requests || 0) - (b.n.requests || 0));
   for (const r of rows) {
-    wire([[r.x, 80], [r.x, busY], [mid, busY], [mid, argosY]], r.n.requests > 0, dim(r.n.id), r.n.requests);
-    if (r.n.requests) el('text', {x: r.x + 24, y: 100, class: 'count' + dim(r.n.id)}, bees).textContent = r.n.requests + '/h';
+    const asked = r.n.requests > 0;
+    if (!asked && !r.n.uses?.length && !r.n.set_for?.length) continue;
+    wire([[r.x, rowY + 58], [r.x, busY], [mid, busY], [mid, argosY]], asked, dim(r.n.id), r.n.requests);
+    if (asked) el('text', {x: r.x + 8, y: busY - 8, class: 'count' + dim(r.n.id)}, bees).textContent = `${r.n.requests} model asks this hour`;
   }
-  if (argos) box(argos, mid - 170, argosY, 340, 60, 'argos ' + argos.state, 'Argos', 'model server · routes every request', 'argos');
-  areas = [{x: x0, y: 22, w: rowW, h: 58, cls: 'agent'}, {x: mid - 170, y: argosY, w: 340, h: 60, cls: 'argos'}];
+  if (argos) box(argos, mid - 170, argosY, 340, 60, 'argos ' + argos.state, 'Argos', 'every model request goes through here', 'argos');
+  areas = [{x: x0, y: rowY, w: rowW, h: 58, cls: 'agent'}, {x: mid - 170, y: argosY, w: 340, h: 60, cls: 'argos'}];
 
   const top = argosY + 130, bus = top - 34;
   let bottom = top;
@@ -309,11 +352,11 @@ function drawMap() {
     left += span + GUT;
   }
   // A job A.U.T.O sent out: a bee from its box to the machine it looks at.
-  const from = rows.find(r => r.n.id === 'auto');
+  const from = rows.find(r => r.n.id === 'auto') /* its column */;
   for (const bee of data.bees.filter(b => !b.done)) {
     const wall = byId[bee.to]?.wall || bee.to, left = lefts[wall];
     if (!from || left === undefined) continue;
-    const d = route([[from.x + 12, 80], [from.x + 12, busY + 12], [mid + 12, busY + 12], [mid + 12, bus - 10], [left + 22, bus - 10], [left + 22, top + 44]]);
+    const d = route([[from.x + 10, argosY - 30], [from.x + 10, busY + 12], [mid + 12, busY + 12], [mid + 12, bus - 10], [left + 22, bus - 10], [left + 22, top + 44]]);
     el('path', {d, class: 'f-cable job'}, cables);
     const c = el('circle', {r: 7, class: 'bee'}, bees); el('title', {}, c).textContent = bee.what || 'job';
     el('animateMotion', {dur: '2.4s', repeatCount: 'indefinite', path: d}, c);

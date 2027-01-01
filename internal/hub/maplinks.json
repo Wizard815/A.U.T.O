@@ -33,35 +33,35 @@
     {
       "machine": "Home Assistant",
       "items": [
-        "Home Assistant",
-        "ESPHome",
-        "Piper",
-        "File editor",
-        "Mosquitto"
+        "Home Assistant|Home Assistant",
+        "File editor|Home Assistant",
+        "Piper|Voice",
+        "ESPHome|Smart devices",
+        "Mosquitto|Smart devices"
       ]
     },
     {
       "machine": "RaidLab",
       "items": [
-        "Home Assistant VM",
-        "PonderingOrb VM",
-        "GlaDOS VM (off)",
-        "Windows Server VM (off)"
+        "Home Assistant VM|Virtual machines (no agent)",
+        "PonderingOrb VM|Virtual machines (no agent)",
+        "GlaDOS VM (off)|Virtual machines (no agent)",
+        "Windows Server VM (off)|Virtual machines (no agent)"
       ]
     },
     {
       "machine": "codebox",
       "items": [
-        "Ekko Studio",
-        "Ekko Studio upkeep",
-        "Jina reranker",
-        "Upstream Manager"
+        "Ekko Studio|Outside Docker (no agent)",
+        "Ekko Studio upkeep|Outside Docker (no agent)",
+        "Jina reranker|Outside Docker (no agent)",
+        "Upstream Manager|Outside Docker (no agent)"
       ]
     },
     {
       "machine": "PonderingOrb",
       "items": [
-        "RX 9060 XT"
+        "RX 9060 XT|Desktop PC (no agent)"
       ]
     }
   ],
@@ -129,6 +129,16 @@
     {"from": "lab", "to": "argos", "label": "models"},
     {"from": "alexandria", "to": "argos", "label": "models"},
     {"from": "odysseus", "to": "argos", "label": "models"},
+    {"from": "homeassistant", "to": "titan", "label": "status, asks"},
+    {"from": "homeassistant", "to": "auto", "label": "machine health"},
+    {"from": "titan", "to": "faith", "label": "asks"},
+    {"from": "faith", "to": "auto", "label": "checks"},
+    {"from": "faith", "to": "radio", "label": "news"},
+    {"from": "titan", "to": "radio", "label": "news"},
+    {"from": "titan", "to": "homeassistant", "label": "status"},
+    {"from": "auto", "to": "titan", "label": "checks"},
+    {"from": "auto", "to": "workshop", "label": "runs"},
+    {"from": "faith", "to": "orb", "label": "panels"},
     {"from": "dash", "to": "faith", "label": "asks"},
     {"from": "dash", "to": "titan", "label": "status"},
     {"from": "homeassistant", "to": "faith", "label": "voice"},

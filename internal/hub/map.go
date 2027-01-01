@@ -318,6 +318,7 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 			byContainer[mc.ID+"/"+ct.Name] = nid
 		}
 	}
+	var knownGroups []string
 	for _, k := range cfg.Known {
 		// Only on a machine the screen already has (an agent, or
 		// AUTO_SCREEN_NODES), so another house's list draws nothing.
@@ -325,13 +326,19 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 		if !ok {
 			continue
 		}
-		for _, title := range k.Items {
+		for _, item := range k.Items {
+			// "Title" or "Title|Group".
+			title, group, _ := strings.Cut(item, "|")
+			group = firstNonEmpty(group, notReporting)
+			if !slices.Contains(knownGroups, group) {
+				knownGroups = append(knownGroups, group)
+			}
 			if slices.ContainsFunc(m.Nodes, func(n MapNode) bool {
 				return n.Wall == w && (mapKey(n.Title) == mapKey(title) || mapKey(n.Container) == mapKey(title))
 			}) {
 				continue
 			}
-			n := MapNode{ID: "known:" + mapKey(k.Machine) + "/" + mapKey(title), Title: title, Kind: "known", Wall: w, Tier: "containers", Machine: m.Walls[wallAt[w]].Title, State: "unknown", Group: notReporting, Detail: "not reporting"}
+			n := MapNode{ID: "known:" + mapKey(k.Machine) + "/" + mapKey(title), Title: title, Kind: "known", Wall: w, Tier: "containers", Machine: m.Walls[wallAt[w]].Title, State: "unknown", Group: group, Detail: "not reporting"}
 			// A listed app keeps its own id, so its cables still reach it.
 			for _, a := range cfg.Apps {
 				if _, taken := byID[a.ID]; !taken && mapKey(a.Title) == mapKey(title) {
@@ -524,7 +531,7 @@ func (h *Hub) BuildMap(ctx context.Context) (Map, error) {
 	for _, g := range cfg.Groups {
 		m.Groups = append(m.Groups, g.Title)
 	}
-	m.Groups = append(m.Groups, notReporting)
+	m.Groups = append(m.Groups, knownGroups...)
 	// T.I.T.A.N lives on Argos's machine and sees its containers: by the id set
 	// here for it, else the one it gives a container it found ("docker-name").
 	for i, n := range m.Nodes {

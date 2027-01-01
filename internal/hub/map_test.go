@@ -46,7 +46,7 @@ func TestHub_Map(t *testing.T) {
 	// Known things no agent reports are drawn as not reporting, and T.I.T.A.N
 	// is not offered for them.
 	unseen := slices.IndexFunc(m.Nodes, func(n MapNode) bool { return n.Title == "Jina reranker" })
-	if unseen < 0 || m.Nodes[unseen].Group != notReporting || m.Nodes[unseen].State != "unknown" || m.Nodes[unseen].Titan != "" {
+	if unseen < 0 || m.Nodes[unseen].Group != "Outside Docker (no agent)" || m.Nodes[unseen].State != "unknown" || m.Nodes[unseen].Titan != "" {
 		t.Fatalf("known but not reporting: %+v", m.Nodes)
 	}
 	m.Nodes = slices.DeleteFunc(m.Nodes, func(n MapNode) bool { return n.Wall == "machine:codebox" })
